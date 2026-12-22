@@ -1,3 +1,4 @@
+#region Imports
 import hashlib
 import hmac
 import os
@@ -46,6 +47,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+#endregion
+
+#region Configuration and app setup
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 
@@ -77,7 +81,11 @@ def notify(db: Session, user_id: int, message: str) -> None:
         )
     )
 
+#endregion
+
 # --- Authorization ---
+#region Authentication
+#region Session and authorization helpers
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User | None:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
@@ -98,6 +106,9 @@ def verify_csrf(request: Request, csrf_token: str) -> None:
     if not cookie_token or not csrf_token or cookie_token != csrf_token:
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
+#endregion
+
+#region Login and logout routes
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     csrf = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
@@ -141,7 +152,11 @@ def logout():
     resp.delete_cookie(SESSION_COOKIE)
     return resp
 
+#endregion
+#endregion
+
 # --- Razorpay ---
+#region Payments
 def _rzp_client() -> razorpay.Client:
     if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
         raise HTTPException(status_code=500, detail="Razorpay keys not configured in env")
@@ -210,9 +225,13 @@ def verify_payment(
     db.commit()
     return {"status": "paid", "payment_id": payment.id}
 
+#endregion
+
 # --- UI ---
+#region Web UI and task forms
 templates = Jinja2Templates(directory="templates")
 
+#region Task pages
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return Response(status_code=204)
@@ -288,7 +307,9 @@ def view_task(
         },
     )
 
+#endregion
 
+#region Task interaction forms
 @app.post("/tasks/{task_id}/apply-form")
 def apply_form(
     task_id: int,
@@ -343,7 +364,11 @@ def submit_form(
     db.commit()
     return RedirectResponse(url=f"/tasks/{task_id}/view", status_code=303)
 
+#endregion
+#endregion
+
 # --- Users & Profiles ---
+#region Users, profiles, and verification
 @app.post("/users", response_model=UserOut, status_code=201)
 def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     user = User(
@@ -441,7 +466,10 @@ def verify_business(user_id: int, payload: VerificationUpdate, db: Session = Dep
     db.commit()
     return {"user_id": user_id, "verification_status": profile.verification_status}
 
+#endregion
+
 # --- Tasks ---
+#region Tasks API
 @app.get("/tasks")
 def list_tasks(status: str | None = None, db: Session = Depends(get_db)):
     stmt = select(Task).order_by(Task.id.desc())
@@ -495,7 +523,10 @@ def patch_task(task_id: int, payload: TaskPatch, db: Session = Depends(get_db)):
     db.commit()
     return {"id": task.id, "status": task.status}
 
+#endregion
+
 # --- Applications ---
+#region Applications API
 @app.post("/tasks/{task_id}/apply", status_code=201)
 def apply_to_task(task_id: int, payload: ApplicationCreate, db: Session = Depends(get_db)):
     task = db.get(Task, task_id)
@@ -538,7 +569,10 @@ def patch_application(app_id: int, payload: ApplicationPatch, db: Session = Depe
     db.commit()
     return {"id": app_row.id, "status": app_row.status}
 
+#endregion
+
 # --- Submissions (replaces deliverables) ---
+#region Submissions API
 @app.post("/tasks/{task_id}/submissions", status_code=201)
 def create_submission(task_id: int, payload: SubmissionCreate, db: Session = Depends(get_db)):
     task = db.get(Task, task_id)
@@ -578,7 +612,10 @@ def patch_submission(sub_id: int, payload: SubmissionPatch, db: Session = Depend
     db.commit()
     return {"id": sub.id, "status": sub.status}
 
+#endregion
+
 # --- Notifications ---
+#region Notifications API
 @app.get("/users/{user_id}/notifications")
 def list_notifications(user_id: int, db: Session = Depends(get_db)):
     rows = db.scalars(
@@ -589,7 +626,10 @@ def list_notifications(user_id: int, db: Session = Depends(get_db)):
         for r in rows
     ]
 
+#endregion
+
 # --- Task Management ---
+#region Task management workflows
 @app.post("/tasks/{task_id}/applications/{app_id}/accept")
 def accept_application(
     request: Request,
@@ -657,7 +697,10 @@ def accept_submission(
     db.commit()
     return RedirectResponse(url=f"/tasks/{task_id}/view", status_code=303)
 
+#endregion
+
 # --- Request Changes ---
+#region Submission change requests
 @app.post("/tasks/{task_id}/submissions/{sub_id}/request-changes")
 def request_submission_changes(
     request: Request,
@@ -691,3 +734,5 @@ def request_submission_changes(
     task.status = "assigned"
     db.commit()
     return RedirectResponse(url=f"/tasks/{task_id}/view", status_code=303)
+
+#endregion

@@ -11,7 +11,7 @@
 Yes — your earlier understanding is mostly right on the *product intent*, with one crucial legal/compliance distinction:
 
 - **What "holding funds until a task is done" means:** In marketplace terms, a client pays upfront, the money is held conditionally (via milestones, holds, or split settlement), and it only releases to the worker once the deliverable is approved or a review window expires.
-- **Bank-grade escrow vault:** A regulated escrow arrangement (typically via a licensed bank/trustee structure under strict financial rules) where funds are legally segregated in an escrow account with formal custody, compliance, and audit guarantees. Building or claiming this as a college startup is heavy, slow, and triggers immediate "why would I trust a random platform with my money?" pushback.
+- **Bank-grade escrow vault:** A regulated escrow arrangement (typically via a licensed bank/trustee structure under strict financial rules) where funds are legally segregated in an escrow account with formal custody, compliance, and audit guarantees. Building or claiming this as a college startup is heavy, slow, and triggers immediate "why would I trust a random platform with my money?" push-back.
 - **Partner-rail settlement (recommended for Yuvora):** Using established payment rails (such as Razorpay / split-settlement flows like Razorpay Route where eligible, or Stripe where supported) so the platform does not act as an informal bank vault. Depending on the rail and RBI/gateway rules, this looks like milestone-triggered payouts, authorized captures, or post-approval disbursements rather than indefinite balance warehousing.
 - **Mock escrow preview (Day 4+ spike):** If judges explicitly ask to see the UX, label any escrow/hold screen as a **UI/workflow simulation**, not live financial custody.
 
@@ -53,7 +53,7 @@ Yes — your earlier understanding is mostly right on the *product intent*, with
 ## 4. Contradictions Resolved
 
 - **Naming drift:** Previous decks used Campus Micro-Task Marketplace and CampusGig, while the mock UI used Taskora alongside Yuvora AI. Standardize on **Yuvora**.
-- **Commission conflict:** Deck 1 cited 10% and Deck 2 cited 15–20% on INR 200–2,000 tasks. State a single hypothesis (e.g., testing 10–15% or a rail-adjusted fee during pilot) rather than locking unvalidated take rates.
+- **Commission conflict:** Deck 1 cited 10% and Deck 2 cited 15–20% on INR 200–2,000 tasks. State a single hypothesis (e.g., testing 10–15% or a rail-adjusted fee during pilot) rather than locking un-validated take rates.
 - **Traction vs. stage:** Deck 2 had XX placeholders and the mock landing page showed large campus/rating figures. Replace both in the narrative with the 8-week / 100-task pilot plan, raw survey counts (n = 20–30 once collected), and clearly flagged placeholder market-sizing slots.
 
 ---

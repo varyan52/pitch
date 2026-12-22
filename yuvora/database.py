@@ -1,8 +1,7 @@
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
-from sqlalchemy import event
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./taskora.db")
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
