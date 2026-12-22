@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Taskora — Tasks{% endblock %}
+{% block content %}
+    <div class="card">
+        <h1 style="margin-top:0;">Open &amp; Active Tasks</h1>
+        <p class="muted">Server-rendered MVP shell. Drop Uiverse HTML/CSS cards or toggles here as you go.</p>
+        <form method="get" action="/" class="row">
+        <div class="col">
+            <label for="status">Filter by status</label>
+            <select id="status" name="status">
+            <option value="">All</option>
+            {% for s in ["open", "assigned", "submitted", "completed", "cancelled"] %}
+                <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+            </select>
+        </div>
+        <div class="col" style="align-self:flex-end;">
+            <button class="btn" type="submit">Apply</button>
+        </div>
+        </form>
+    </div>
+
+    {% if current_user and current_user.role == "business" %}
+        <div class="card">
+            <h2 style="margin-top:0;">Post a New Task (Business)</h2>
+            <form method="post" action="/tasks/new">
+                <div class="row">
+                    <!-- <div class="col">
+                        <label for="business_id">Business ID</label>
+                        <input id="business_id" name="business_id" type="number" value="2" required>
+                    </div> -->
+                    <div class="col">
+                        <label for="budget_rupees">Budget (₹)</label>
+                        <input id="budget_rupees" name="budget_rupees" type="number" step="0.01" min="1" required placeholder="500">
+                    </div>
+                </div>
+                <label for="title">Title</label>
+                <input id="title" name="title" type="text" required placeholder="e.g. Design an event flyer">
+                
+                <label for="max_assignees">Assignees Needed</label>
+                <input id="max_assignees" name="max_assignees" type="number" min="1" max="20" value="1" required>
+                
+                <label for="description">Description</label>
+                <textarea id="description" name="description" rows="2" required></textarea>
+                
+                <button class="btn" type="submit">Create Task</button>
+            </form>
+        </div>
+    {% endif %}
+
+    {% if tasks %}
+        {% for t in tasks %}
+        <div class="card">
+            <span class="badge">{{ t.status }}</span>
+            <h2 style="margin:8px 0 4px;"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a></h2>
+            <p class="muted">Budget: ₹{{ "%.2f"|format(t.budget_paise / 100) }} · Business #{{ t.business_id }}</p>
+            <p>{{ t.description }}</p>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="card">
+        <p class="muted" style="margin:0;">No tasks yet. Seed the DB next (Step 3) or post one in <a href="/docs">/docs</a>.</p>
+        </div>
+    {% endif %}
+{% endblock %}

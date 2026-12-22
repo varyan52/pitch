@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ task.title }} — Taskora{% endblock %}
+{% block content %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="card">
+        <a class="btn btn-ghost" href="/">← Back to Tasks</a>
+        <div style="margin-top:12px;">
+            <span class="badge">{{ task.status }}</span>
+            <h1 style="margin:8px 0 4px;">{{ task.title }}</h1>
+            <p class="muted">Budget: ₹{{ "%.2f"|format(task.budget_paise / 100) }} · Business #{{ task.business_id }} · Slots: {{ applications | selectattr("status", "equalto", "accepted") | list | length }} / {{ task.max_assignees }}</p>
+            <p>{{ task.description }}</p>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col card">
+            {% if current_user and current_user.role == "student" %}
+                <h2 style="margin-top:0;">Apply (Student)</h2>
+                <form method="post" action="/tasks/{{ task.id }}/apply-form">
+                    <label for="pitch">Pitch</label>
+                    <textarea id="pitch" name="pitch" rows="3" required placeholder="Why you're a good fit..."></textarea>
+                    <button class="btn" type="submit">Send Application</button>
+                </form>
+                <hr style="border:0;border-top:1px solid #d8dde6;margin:14px 0;">
+            {% endif %}
+
+            <h3>Applications ({{ applications|length }})</h3>
+            {% for a in applications %}
+                <p style="margin:6px 0;">
+                    <strong>#{{ a.id }}</strong> Student #{{ a.student_id }} · <span class="badge">{{ a.status }}</span><br>
+                    <span class="muted">{{ a.pitch }}</span>
+                </p>
+                {% if current_user and current_user.role == "business" and task.business_id == current_user.id and task.status == "open" and a.status == "applied" %}
+                    <form method="post" action="/tasks/{{ task.id }}/applications/{{ a.id }}/accept" style="margin:6px 0 12px;">
+                        <button class="btn" type="submit" style="padding:4px 10px;font-size:12px;">Accept & Assign</button>
+                    </form>
+                {% endif %}
+            {% else %}
+                <p class="muted">No applications yet.</p>
+            {% endfor %}
+        </div>
+
+        <div class="col card">
+            {% if current_user and current_user.role == "student" %}
+                <h2 style="margin-top:0;">Submit Work (Student)</h2>
+                <form method="post" action="/tasks/{{ task.id }}/submit-form">
+                    <label for="submission_url">Link (optional)</label>
+                    <input id="submission_url" name="submission_url" type="url" placeholder="https://...">
+                    <label for="notes">Notes</label>
+                    <textarea id="notes" name="notes" rows="3" placeholder="What changed in this draft..."></textarea>
+                    <button class="btn" type="submit">Upload Submission</button>
+                </form>
+                <hr style="border:0;border-top:1px solid #d8dde6;margin:14px 0;">
+            {% endif %}
+
+            <h3>Submissions ({{ submissions|length }})</h3>
+            {% for s in submissions %}
+                <div style="margin:8px 0 14px;">
+                    <p style="margin:0;">
+                        <strong>v{{ s.version }}</strong> Student #{{ s.student_id }} · <span class="badge">{{ s.status }}</span><br>
+                        {% if s.submission_url %}
+                            <a href="{{ s.submission_url }}">{{ s.submission_url }}</a><br>
+                        {% endif %}
+                        <span class="muted">{{ s.notes }}</span>
+                    </p>
+                    {% if s.feedback %}
+                        <p style="margin:6px 0;padding:8px 10px;background:#fff7ed;border-left:3px solid #ea580c;border-radius:4px;">
+                            <strong>Feedback:</strong> {{ s.feedback }}
+                        </p>
+                    {% endif %}
+                    {% if current_user and current_user.role == "business" and task.business_id == current_user.id and task.status == "submitted" and s.status != "accepted" %}
+                        <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/accept" style="display:inline;margin-right:8px;">
+                            <button class="btn" type="submit" style="padding:4px 10px;font-size:12px;">Accept & Complete Task</button>
+                        </form>
+                        <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/request-changes" style="margin-top:8px;">
+                            <label for="feedback-{{ s.id }}">Request Changes</label>
+                            <textarea id="feedback-{{ s.id }}" name="feedback" rows="2" required placeholder="What needs to be revised..."></textarea>
+                            <button class="btn btn-ghost" type="submit" style="padding:4px 10px;font-size:12px;margin-top:6px;">Send Feedback & Reopen</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% else %}
+                <p class="muted">No submissions yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if current_user and current_user.role == "business" and task.business_id == current_user.id %}
+        <div style="margin-top:12px;">
+            <button id="pay-btn" class="btn" type="button">Pay ₹{{ "%.2f"|format(task.budget_paise / 100) }} with Razorpay</button>
+            <span id="pay-status" class="muted" style="margin-left:10px;"></span>
+        </div>
+        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+        <script>
+            document.getElementById("pay-btn").onclick = async function () {
+                const statusEl = document.getElementById("pay-status");
+                statusEl.textContent = "Creating order...";
+                const res = await fetch("/tasks/{{ task.id }}/create-payment-order", { method: "POST" });
+                if (!res.ok) {
+                    statusEl.textContent = "Error: " + (await res.text());
+                    return;
+                }
+                const data = await res.json();
+                const options = {
+                    key: data.key_id,
+                    amount: data.amount,
+                    currency: data.currency,
+                    name: "Taskora",
+                    description: "{{ task.title|e }}",
+                    order_id: data.order_id,
+                    handler: async function (response) {
+                        const form = new FormData();
+                        form.append("razorpay_order_id", response.razorpay_order_id);
+                        form.append("razorpay_payment_id", response.razorpay_payment_id);
+                        form.append("razorpay_signature", response.razorpay_signature);
+                        const v = await fetch("/payments/verify", { method: "POST", body: form });
+                        statusEl.textContent = v.ok ? "Payment verified & marked paid!" : "Verification failed.";
+                    }
+                };
+                new Razorpay(options).open();
+            };
+        </script>
+    {% endif %}
+{% endblock %}
