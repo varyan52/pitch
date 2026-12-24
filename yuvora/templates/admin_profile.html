@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ current_user.name }} — Yuvora{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <span class="avatar xl">{{ current_user.name[:1] | upper }}</span>
+    <h1>{{ current_user.name }}</h1>
+    <p>Administrator · {{ current_user.email }}</p>
+    <div class="actions"><a class="btn btn-gold" href="/dashboard">Open dashboard</a><a class="btn btn-light" href="/account">Account settings</a></div>
+</section>
+<div class="panel"><h2>What you have done</h2>
+    {% for x in actions %}<div class="item"><span>{{ x.action.replace("_", " ") }} (#{{ x.target_id }})</span><span class="muted">{{ x.created_at.strftime("%d %b, %H:%M") }} UTC</span></div>{% else %}<p class="muted">No actions yet.</p>{% endfor %}
+</div>
+{% endblock %}

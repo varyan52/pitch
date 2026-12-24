@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import task_tile %}
+{% block title %}Explore tasks — Yuvora{% endblock %}
+{% block content %}
+<section class="tile star banner"><h1>Explore tasks</h1><p>Find something that fits your skills and your week.</p></section>
+<form class="panel" method="get" action="/explore" style="margin-bottom:16px">
+    <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+        <label>Search<input name="q" value="{{ q }}" placeholder="Title, skill or business"></label>
+        <label>Budget<select name="budget">
+            {% for value, text in [("", "Any budget"), ("low", "Under ₹800"), ("mid", "₹800 to ₹1,500"), ("high", "Above ₹1,500")] %}<option value="{{ value }}" {% if budget == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select></label>
+        <label>Status<select name="status">
+            {% for value, text in [("open", "Open"), ("assigned", "In progress"), ("completed", "Completed"), ("all", "All")] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select></label>
+        <label>Work mode<select name="mode">
+            <option value="">Any</option>
+            {% for m in ["Remote", "On-site", "Hybrid"] %}<option {% if mode == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select></label>
+        <label>Sort by<select name="sort">
+            <option value="new">Newest first</option>
+            <option value="pay" {% if sort == "pay" %}selected{% endif %}>Highest budget</option>
+            <option value="due" {% if sort == "due" %}selected{% endif %}>Due soonest</option>
+        </select></label>
+    </div>
+    <input type="hidden" name="cat" value="{{ cat }}">
+    <button class="btn" type="submit">Apply filters</button>
+    <a class="btn btn-light" href="/explore">Clear</a>
+</form>
+{% set base = "/explore?q=" ~ (q | urlencode) ~ "&budget=" ~ budget ~ "&status=" ~ status ~ "&sort=" ~ sort ~ "&mode=" ~ mode %}
+<nav class="chips" aria-label="Categories" style="margin-bottom:16px">
+    <a class="pill {{ 'on' if not cat }}" href="{{ base }}">All</a>
+    {% for name in categories %}<a class="pill {{ 'on' if cat == name }}" href="{{ base }}&cat={{ name | urlencode }}">{{ name }}</a>{% endfor %}
+</nav>
+<p class="muted">{{ tasks | length }} task{{ "" if tasks | length == 1 else "s" }} found</p>
+<div class="bento">
+    {% for t in tasks %}
+        {{ task_tile(t, names, "", t.id in applied, counts) }}
+    {% else %}
+        <div class="tile w4"><h3>No tasks match</h3><p>Try another category or <a href="/explore">clear the filters</a>.</p></div>
+    {% endfor %}
+</div>
+{% endblock %}

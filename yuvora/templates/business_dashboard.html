@@ -1,0 +1,94 @@
+{% extends "dash.html" %}
+{% from "_macros.html" import checklist_panel %}
+{% block tabs %}
+<section class="tab" data-tab="Overview">
+    <div class="bento">
+        <div class="tile star w2 h2 flex">
+            {% if review %}
+                <p class="muted">Waiting for your review</p>
+                <h2>{{ review[0].title }}</h2>
+                <p>{{ review | length }} task{{ "" if review | length == 1 else "s" }} with work to check.</p>
+                <div><a class="btn btn-gold" href="/tasks/{{ review[0].id }}/view">Review work</a></div>
+            {% else %}
+                <h2>Nothing to review</h2>
+                <p>Post a task and students can start applying.</p>
+                <div><a class="btn btn-gold" href="/post-task">Post a task</a></div>
+            {% endif %}
+        </div>
+        {% for label, value, unit in stats %}
+            <div class="tile {{ ['tint-b', 'tint-c', 'tint-a', 'tint-d'][loop.index0] }} flex"><span class="muted">{{ label }}</span><span class="big" data-count="{{ value }}" data-unit="{{ unit }}">{{ unit }}{{ "{:,}".format(value) }}</span></div>
+        {% endfor %}
+        <div class="tile tint-a flex w2"><span class="muted">Wages paid</span><span class="big">{{ paid_total | rupees }}</span></div>
+        <div class="tile tint-b flex w2"><span class="muted">Wages still to pay</span><span class="big">{{ owed_total | rupees }}</span></div>
+        <div class="panel w4">
+            <h3>Your students and their pay</h3>
+            {% for a, u, t in hires %}
+                <div class="item">
+                    <div><a href="/students/{{ u.id }}">{{ u.name }}</a><div class="muted"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a> · {{ STATUS[t.status] }}</div></div>
+                    <div class="actions"><strong>{{ t.budget_paise | rupees }}</strong>
+                        {% if t.id in paid_tasks %}<span class="badge paid">Paid</span>{% else %}<a class="btn btn-small" href="/tasks/{{ t.id }}/pay">Pay</a>{% endif %}
+                    </div>
+                </div>
+            {% else %}<p class="muted">Students you accept show up here with their pay.</p>{% endfor %}
+        </div>
+        <div class="panel w4">
+            <h3>Students you can hire</h3>
+            {% for p, u in students %}
+                <div class="item">
+                    <div><a href="/students/{{ u.id }}">{{ u.name }}</a><div class="muted">{{ p.degree_or_stream }}, {{ p.college_name }}</div><div class="chips tags">{% for s in (p.skills_text or "").split(",") if s.strip() %}<span class="tag">{{ s.strip() }}</span>{% endfor %}</div></div>
+                    <a class="btn btn-small btn-light" href="/students/{{ u.id }}">View profile</a>
+                </div>
+            {% else %}<p class="muted">No verified students yet.</p>{% endfor %}
+            <p style="margin:12px 0 0"><a href="/talent">See all students</a></p>
+        </div>
+        <div class="panel w2 h2">
+            <h3>My tasks</h3>
+            {% for t in tasks %}
+                <div class="item">
+                    <div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ t.budget_paise | rupees }} · {{ applicants.get(t.id, 0) }} applied</div></div>
+                    <span class="badge {{ t.status }}">{{ STATUS[t.status] }}</span>
+                </div>
+            {% else %}<p class="muted">You have not posted a task yet.</p>{% endfor %}
+        </div>
+        <a class="tile tint-a" href="/post-task"><h3>Post a new task</h3><p class="muted">Takes about two minutes.</p></a>
+        <a class="tile tint-d" href="/talent"><h3>Find students</h3><p class="muted">Browse verified profiles.</p></a>
+        <div class="panel w2">
+            <h3>Tasks by status</h3>
+            {% set most = by_status | map(attribute=1) | max %}
+            {% for name, n in by_status %}<div class="bar"><span>{{ name }}</span><i style="width: {{ 100 * n / most if most else 0 }}%"></i><span>{{ n }}</span></div>{% endfor %}
+        </div>
+        <div class="panel w2">
+            <h3>Payments: {{ paid_total | rupees }}</h3>
+            {% for p, t in payments %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span>{{ p.amount_paise | rupees }}</span></div>{% else %}<p class="muted">No payments yet. Open a task with an accepted student to pay.</p>{% endfor %}
+        </div>
+        {{ checklist_panel(checklist) }}
+        <div class="panel w2">
+            <h3>Newest applicants</h3>
+            {% for a, u, t in waiting %}
+                <div class="item"><div><a href="/students/{{ u.id }}">{{ u.name }}</a><div class="muted">for {{ t.title }}</div></div><a class="btn btn-small btn-light" href="/tasks/{{ t.id }}/view">Decide</a></div>
+            {% else %}<p class="muted">No one is waiting on you.</p>{% endfor %}
+        </div>
+        <div class="panel w4">{% include "_updates.html" %}<p class="muted" style="margin-top:14px">Verification: {% if profile %}<span class="badge {{ profile.verification_status }}">{{ profile.verification_status }}</span>{% else %}fill in the Business profile tab.{% endif %}</p></div>
+    </div>
+</section>
+<section class="tab" data-tab="Business profile">
+    <div class="panel">
+        <h2>Business profile</h2>
+        <form method="post" action="/dashboard/business-profile">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="fields">
+                <label>Legal name<input name="legal_name" required minlength="2" value="{{ profile.legal_name if profile }}"></label>
+                <label>Name shown to students<input name="display_name" required minlength="2" value="{{ profile.display_name if profile }}"></label>
+                <label class="full">Address<input name="address_line" required minlength="3" value="{{ profile.address_line if profile }}"></label>
+                <label>City<input name="city" required minlength="2" value="{{ profile.city if profile }}"></label>
+                <label>State<input name="state" required minlength="2" value="{{ profile.state if profile }}"></label>
+                <label>Pincode<input name="pincode" required minlength="4" maxlength="12" value="{{ profile.pincode if profile }}"></label>
+                <label>Phone<input name="contact_phone" type="tel" required minlength="6" maxlength="25" value="{{ profile.contact_phone if profile }}"></label>
+                <label>GST or registration number<input name="gst_or_reg_number" value="{{ (profile.gst_or_reg_number or '') if profile }}"></label>
+                <label>Website<input name="website_url" type="url" placeholder="https://" value="{{ (profile.website_url or '') if profile }}"></label>
+            </div>
+            <button class="btn" type="submit">Save profile</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

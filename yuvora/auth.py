@@ -1,0 +1,228 @@
+"""Account creation and Google sign-in (login/logout for passwords stays in main.py)."""
+
+import os
+import re
+import secrets
+
+from authlib.integrations.starlette_client import OAuth, OAuthError
+from database import get_db
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from models import GoogleIdentity, User
+from security import SESSION_COOKIE, create_session_token, hash_password, verify_password
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from web import check_csrf, go
+from web import page as render
+
+router = APIRouter()
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+
+# "admin" is deliberately missing: nobody can sign themselves up as an admin.
+SIGNUP_ROLES = ("student", "business")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+oauth = OAuth()
+oauth.register(
+    name="google",
+    client_id=GOOGLE_CLIENT_ID,
+    client_secret=GOOGLE_CLIENT_SECRET,
+    server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid email profile"},
+)
+
+
+def page(request: Request, name: str, status_code: int = 200, **context):
+    return render(request, name, status_code, google_enabled=GOOGLE_ENABLED, **context)
+
+
+def start_session(user: User) -> RedirectResponse:
+    """Log the user in by setting the session cookie, then go home."""
+    resp = RedirectResponse(url="/dashboard", status_code=303)
+    resp.set_cookie(
+        SESSION_COOKIE,
+        create_session_token(user.id, user.role),
+        httponly=True,
+        samesite="lax",
+    )
+    return resp
+
+
+# ---------- Sign up with email + password ----------
+
+@router.get("/signup", response_class=HTMLResponse)
+def signup_page(request: Request):
+    return page(request, "signup.html", form={})
+
+
+@router.post("/signup")
+def signup_submit(
+    request: Request,
+    name: str = Form(""),
+    email: str = Form(""),
+    password: str = Form(""),
+    confirm_password: str = Form(""),
+    role: str = Form(""),
+    csrf_token: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    check_csrf(request, csrf_token)
+    name = name.strip()
+    email = email.strip().lower()
+
+    def fail(message: str, status_code: int = 400):
+        form = {"name": name, "email": email, "role": role}
+        return page(request, "signup.html", status_code, error=message, form=form)
+
+    if role not in SIGNUP_ROLES:
+        return fail("Choose Student or Business.")
+    if not 2 <= len(name) <= 120:
+        return fail("Name must be 2 to 120 characters.")
+    if len(email) > 255 or not EMAIL_RE.match(email):
+        return fail("Enter a valid email address.")
+    if not 8 <= len(password) <= 128:
+        return fail("Password must be 8 to 128 characters.")
+    if password != confirm_password:
+        return fail("The two passwords do not match.")
+
+    user = User(role=role, name=name, email=email, password_hash=hash_password(password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return fail("That email is already registered. Please log in.", 409)
+    return start_session(user)
+
+
+# ---------- Sign in with Google ----------
+
+def require_google() -> None:
+    if not GOOGLE_ENABLED:
+        raise HTTPException(status_code=503, detail="Google sign-in is not configured")
+
+
+@router.get("/auth/google/login")
+async def google_login(request: Request):
+    require_google()
+    redirect_uri = str(request.url_for("google_callback"))
+    return await oauth.google.authorize_redirect(request, redirect_uri, prompt="select_account")
+
+
+@router.get("/auth/google/callback", name="google_callback")
+async def google_callback(request: Request, db: Session = Depends(get_db)):
+    require_google()
+    try:
+        # Checks the "state" value and verifies Google's signed ID token.
+        token = await oauth.google.authorize_access_token(request)
+    except OAuthError:
+        return page(request, "login.html", 400, error="Google sign-in failed. Please try again.")
+
+    info = token.get("userinfo") or {}
+    sub = info.get("sub")
+    email = (info.get("email") or "").strip().lower()
+    if not sub or not email or not info.get("email_verified"):
+        return page(request, "login.html", 400, error="Google did not confirm your email address.")
+
+    # 1. This Google account has logged in here before.
+    identity = db.get(GoogleIdentity, sub)
+    if identity:
+        return start_session(db.get(User, identity.user_id))
+
+    # 2. New Google account: remember it (in a signed cookie) and ask one more thing.
+    name = (info.get("name") or email.split("@")[0]).strip()[:120]
+    request.session["google"] = {"sub": sub, "email": email, "name": name}
+    return RedirectResponse(url="/auth/google/finish", status_code=303)
+
+
+def finish_page(request: Request, db: Session, status_code: int = 200, error: str | None = None):
+    pending = request.session.get("google")
+    if not pending:
+        return RedirectResponse(url="/login", status_code=303)
+    existing = db.scalar(select(User).where(User.email == pending["email"]))
+    return page(request, "google_finish.html", status_code,
+                pending=pending, existing=existing is not None, error=error)
+
+
+@router.get("/auth/google/finish", response_class=HTMLResponse)
+def google_finish_page(request: Request, db: Session = Depends(get_db)):
+    return finish_page(request, db)
+
+
+@router.post("/auth/google/finish")
+def google_finish_submit(
+    request: Request,
+    role: str = Form(""),
+    password: str = Form(""),
+    csrf_token: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    check_csrf(request, csrf_token)
+    pending = request.session.get("google")
+    if not pending:
+        return RedirectResponse(url="/login", status_code=303)
+
+    user = db.scalar(select(User).where(User.email == pending["email"]))
+    if user:
+        # An account with this email already exists. Ask for its password before
+        # linking, because sign-up does not yet verify who owns an email.
+        if not verify_password(password, user.password_hash):
+            return finish_page(request, db, 401, "Wrong password.")
+    else:
+        if role not in SIGNUP_ROLES:
+            return finish_page(request, db, 400, "Choose Student or Business.")
+        # Google users have no password here, so store a random one nobody knows.
+        user = User(
+            role=role,
+            name=pending["name"],
+            email=pending["email"],
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+        )
+        db.add(user)
+
+    try:
+        db.flush()  # gives a new user its id
+        db.add(GoogleIdentity(google_sub=pending["sub"], user_id=user.id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return finish_page(request, db, 409, "Could not link this account. Please try again.")
+
+    request.session.pop("google", None)
+    return start_session(user)
+
+
+# ---------- Log in / out with email + password ----------
+
+@router.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, db: Session = Depends(get_db)):
+    known = [("Student", "ananya@sample.yuvora.test"), ("Business", "freshbasket@sample.yuvora.test"),
+             ("Admin", "admin@taskora.local")]
+    there = set(db.scalars(select(User.email).where(User.email.in_([e for _, e in known]))))
+    return page(request, "login.html", demos=[(r, e) for r, e in known if e in there])
+
+
+@router.post("/login")
+def login_submit(
+    request: Request,
+    email: str = Form(""),
+    password: str = Form(""),
+    csrf_token: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    check_csrf(request, csrf_token)
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    if not user or not verify_password(password, user.password_hash):
+        return page(request, "login.html", 401, error="Invalid email or password")
+    return start_session(user)
+
+
+@router.post("/logout")
+def logout():
+    resp = go("/login")
+    resp.delete_cookie(SESSION_COOKIE)
+    return resp

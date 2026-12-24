@@ -1,0 +1,4 @@
+<h3>Updates</h3>
+{% for n in notes %}<div class="item">{% if not n.is_read %}<strong>{{ n.message }}</strong>{% else %}<span>{{ n.message }}</span>{% endif %}</div>{% else %}<p class="muted">Nothing new yet.</p>{% endfor %}
+{% if unread %}<form method="post" action="/notifications/read" style="margin-top:12px"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-light btn-small" type="submit">Mark all as read</button></form>{% endif %}
+<p style="margin:10px 0 0"><a href="/notifications">See all</a></p>

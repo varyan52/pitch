@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Yuvora{% endblock %}
+{% block style %}
+<style>
+    .tabs { margin-bottom: 16px; }
+    :root:not([data-theme="dark"]) .tile.star.role-business { background-image: linear-gradient(120deg, #0b6e8f, #2455d6, #4b3ff0, #0b6e8f); }
+    :root:not([data-theme="dark"]) .tile.star.role-admin { background-image: linear-gradient(120deg, #1d1a45, #5b2a86, #a4286a, #1d1a45); }
+    .tabs button { font: 700 14px "DM Sans", sans-serif; cursor: pointer; }
+    .tabs button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    .tab { animation: rise .35s ease-out; }
+    .bar { display: grid; grid-template-columns: 96px 1fr 28px; gap: 10px; align-items: center; margin: 8px 0; font-size: 14px; text-transform: capitalize; }
+    .bar i { display: block; height: 12px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--pink)); }
+    .ring { width: 118px; height: 118px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--mint) calc(var(--to) * 1%), var(--line) 0); }
+    .ring b { display: grid; place-items: center; width: 90px; height: 90px; border-radius: 50%; background: var(--card); font: 800 24px var(--display); }
+</style>
+{% endblock %}
+{% block content %}
+<section class="tile star banner role-{{ current_user.role }}">
+    <span class="avatar xl">{{ current_user.name[:1] | upper }}</span>
+    <h1>Hi, {{ current_user.name }}</h1>
+    <p>{{ {"student": "Student account", "business": "Business account", "admin": "Administrator"}[current_user.role] }} · {{ current_user.email }}{% if current_user.role == "student" and profile %} · {{ profile.degree_or_stream }}, {{ profile.college_name }}{% elif current_user.role == "business" and profile %} · {{ profile.city }}{% endif %}</p>
+    <div class="actions">
+        <a class="btn btn-gold" href="/me">My public profile</a>
+        {% if current_user.role == "student" %}<a class="btn btn-light" href="/explore">Find tasks</a>{% elif current_user.role == "business" %}<a class="btn btn-light" href="/post-task">Post a task</a>{% else %}<a class="btn btn-light" href="/talent">Browse students</a>{% endif %}
+        <a class="btn btn-light" href="/payments">Payments</a>
+    </div>
+</section>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<div class="toast" role="status">{{ {"profile": "Profile saved", "verified": "Approved", "rejected": "Rejected", "upi_ok": "Payment confirmed", "upi_no": "Marked as not found"}.get(saved, "Done") }}</div>{% endif %}
+<div class="tabs chips" role="tablist"></div>
+{% block tabs %}{% endblock %}
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+    // Tabs are built from each section's data-tab name
+    var sections = [].slice.call(document.querySelectorAll(".tab")), bar = document.querySelector(".tabs");
+    function open(i) {
+        sections.forEach(function (s, n) { s.hidden = n !== i; });
+        [].forEach.call(bar.children, function (b, n) { b.setAttribute("aria-selected", n === i); });
+    }
+    sections.forEach(function (s, i) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "pill"; b.setAttribute("role", "tab"); b.textContent = s.dataset.tab;
+        b.onclick = function () { open(i); };
+        bar.appendChild(b);
+    });
+    open({{ "sections.length - 1" if error else "0" }});
+    // Links ending in #profile open the profile tab
+    function fromHash() { if (location.hash === "#profile") open(sections.length - 1); }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+})();
+</script>
+{% endblock %}
