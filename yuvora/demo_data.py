@@ -12,8 +12,14 @@ from datetime import date, timedelta
 
 from database import DATABASE_URL, Base, SessionLocal, engine
 from models import (
-    Application, BusinessProfile, Notification, Payment, StudentProfile,
-    Submission, Task, User,
+    Application,
+    BusinessProfile,
+    Notification,
+    Payment,
+    StudentProfile,
+    Submission,
+    Task,
+    User,
 )
 from security import hash_password
 from sqlalchemy import delete, or_, select

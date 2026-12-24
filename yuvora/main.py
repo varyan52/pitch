@@ -1,64 +1,34 @@
 #region Imports
-import hashlib
-import hmac
 import os
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta, timezone
-
-import jwt
-import razorpay
-from database import Base, engine, get_db
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
-from models import (
-    AdminAuditLog,
-    Application,
-    BusinessProfile,
-    Notification,
-    Payment,
-    StudentProfile,
-    Submission,
-    Task,
-    User,
-)
-from schemas import (
-    ApplicationCreate,
-    ApplicationPatch,
-    BusinessProfileUpsert,
-    StudentProfileUpsert,
-    SubmissionCreate,
-    SubmissionPatch,
-    TaskCreate,
-    TaskPatch,
-    UserCreate,
-    UserOut,
-    VerificationUpdate,
-)
-from security import (
-    CSRF_COOKIE,
-    SESSION_COOKIE,
-    create_session_token,
-    hash_password,
-    new_csrf_token,
-    read_session_token,
-    verify_password,
-)
-from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from datetime import UTC, datetime, timedelta
 
 import actions
 import api
 import auth
 import dashboard
+import jwt
 import pages
 import payments
-from database import Base, engine
-from fastapi import FastAPI, Request, Response
+import razorpay
+from database import Base, engine, get_db
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
-from security import SECRET_KEY
-from starlette.exceptions import HTTPException
+from models import (
+    Notification,
+    Payment,
+    Task,
+    User,
+)
+from security import (
+    CSRF_COOKIE,
+    SECRET_KEY,
+    SESSION_COOKIE,
+    read_session_token,
+)
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException  # noqa: F811
 from starlette.middleware.sessions import SessionMiddleware
 from web import page
 
@@ -170,51 +140,6 @@ def verify_csrf(request: Request, csrf_token: str) -> None:
 
 #endregion
 
-#region Login and logout routes
-@app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request):
-    csrf = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
-    resp = templates.TemplateResponse(
-        request=request,
-        name="login.html",
-        context={"csrf_token": csrf, "error": None},
-    )
-    resp.set_cookie(CSRF_COOKIE, csrf, httponly=True, samesite="lax")
-    return resp
-
-@app.post("/login")
-def login_submit(
-    request: Request,
-    email: str = Form(...),
-    password: str = Form(...),
-    csrf_token: str = Form(...),
-    db: Session = Depends(get_db),
-):
-    verify_csrf(request, csrf_token)
-    user = db.scalar(select(User).where(User.email == email.strip().lower()))
-    if not user or not verify_password(password, user.password_hash):
-        return templates.TemplateResponse(
-            request=request,
-            name="login.html",
-            context={"csrf_token": request.cookies.get(CSRF_COOKIE, ""), "error": "Invalid email or password"},
-            status_code=401,
-        )
-    resp = RedirectResponse(url="/", status_code=303)
-    resp.set_cookie(
-        SESSION_COOKIE,
-        create_session_token(user.id, user.role),
-        httponly=True,
-        samesite="lax",
-    )
-    return resp
-
-@app.post("/logout")
-def logout():
-    resp = RedirectResponse(url="/login", status_code=303)
-    resp.delete_cookie(SESSION_COOKIE)
-    return resp
-
-#endregion
 #endregion
 
 # --- Razorpay ---

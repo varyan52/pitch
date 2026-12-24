@@ -9,7 +9,12 @@ from database import get_db
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from models import GoogleIdentity, User
-from security import SESSION_COOKIE, create_session_token, hash_password, verify_password
+from security import (
+    SESSION_COOKIE,
+    create_session_token,
+    hash_password,
+    verify_password,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session

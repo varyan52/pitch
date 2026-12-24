@@ -3,16 +3,33 @@
 import random
 from urllib.parse import urlencode
 
+import payments as pay
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Request
 from models import (
-    AdminAuditLog,    Application, BusinessProfile, Payment, StudentProfile, Submission, Task, User,
+    AdminAuditLog,
+    Application,
+    BusinessProfile,
+    Payment,
+    StudentProfile,
+    Submission,
+    Task,
+    User,
 )
+from payments import pending_upi, upi_details
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-import payments as pay
-from payments import pending_upi, upi_details
-from web import CATEGORIES, category, current_user, details, go, matched_skills, need_role, page, require_user
+from web import (
+    CATEGORIES,
+    category,
+    current_user,
+    details,
+    go,
+    matched_skills,
+    need_role,
+    page,
+    require_user,
+)
 
 router = APIRouter()
 

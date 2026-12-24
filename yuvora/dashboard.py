@@ -4,23 +4,21 @@ from datetime import UTC, datetime
 
 from database import get_db
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
 from models import (
     AdminAuditLog,
     Application,
     BusinessProfile,
     Notification,
     Payment,
-    Submission,
     StudentProfile,
     Task,
     User,
 )
 from pydantic import ValidationError
 from schemas import BusinessProfileUpsert, StudentProfileUpsert
+from security import hash_password, verify_password
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from security import hash_password, verify_password
 from web import check_csrf, current_user, details, go, need_role, page, require_user
 
 router = APIRouter()
@@ -218,11 +216,11 @@ def save_student(
     need_role(user, "student")
     check_csrf(request, csrf_token)
     try:
-        data = StudentProfileUpsert(**clean(dict(
-            college_name=college_name, degree_or_stream=degree_or_stream,
-            graduation_year=graduation_year, skills_text=skills_text,
-            portfolio_url=portfolio_url, id_proof_url=id_proof_url,
-        ))).model_dump()
+        data = StudentProfileUpsert(**clean({
+            "college_name": college_name, "degree_or_stream": degree_or_stream,
+            "graduation_year": graduation_year, "skills_text": skills_text,
+            "portfolio_url": portfolio_url, "id_proof_url": id_proof_url,
+        })).model_dump()
     except (ValidationError, ValueError):
         return show(request, db, user, "Check your details: fill college and stream, use a year from 1990 to 2035, and start links with https://")
     return save(db, StudentProfile, user.id, data)
@@ -240,11 +238,11 @@ def save_business(
     need_role(user, "business")
     check_csrf(request, csrf_token)
     try:
-        data = BusinessProfileUpsert(**clean(dict(
-            legal_name=legal_name, display_name=display_name, address_line=address_line,
-            city=city, state=state, pincode=pincode, contact_phone=contact_phone,
-            gst_or_reg_number=gst_or_reg_number, website_url=website_url,
-        ))).model_dump()
+        data = BusinessProfileUpsert(**clean({
+            "legal_name": legal_name, "display_name": display_name, "address_line": address_line,
+            "city": city, "state": state, "pincode": pincode, "contact_phone": contact_phone,
+            "gst_or_reg_number": gst_or_reg_number, "website_url": website_url,
+        })).model_dump()
     except (ValidationError, ValueError):
         return show(request, db, user, "Check your details: fill every required box, and start the website with https://")
     return save(db, BusinessProfile, user.id, data)

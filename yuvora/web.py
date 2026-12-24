@@ -20,7 +20,7 @@ CATEGORIES = {
     "Social Media": ("social", "instagram", "hashtag"),
     "Presentation Design": ("presentation", "pitch deck", "slides"),
     "Video Editing": ("video", "reel"),
-    "Marketing": ("marketing", "outreach", "promot"),
+    "Marketing": ("marketing", "outreach", "promote"),
     "Writing": ("write", "writing", "blurb", "content", "copy"),
     "AI Assistance": ("prompt", "chatbot"),
     "Business Operations": ("operations", "vendor", "follow-up"),
