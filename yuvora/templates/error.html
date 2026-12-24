@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Yuvora{% endblock %}
+{% block content %}
+<div class="panel auth">
+    <h1>{{ "Please log in" if code == 401 else "Page not found" if code == 404 else "That didn't work" }}</h1>
+    <p>{{ message }}</p>
+    <p class="actions">{% if code == 401 %}<a class="btn" href="/login">Log in</a>{% else %}<a class="btn" href="javascript:history.back()">Go back</a>{% endif %}<a class="btn btn-light" href="/">Home</a></p>
+</div>
+{% endblock %}

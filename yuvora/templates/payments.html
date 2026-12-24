@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Payments — Yuvora{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <h1>Payments</h1>
+    <p>{% if current_user.role == "business" %}Pay your students and see what you have paid.{% elif current_user.role == "student" %}See which of your tasks have been paid for.{% else %}Check UPI payments and see every transaction.{% endif %}</p>
+    {% if current_user.role != "student" %}<span class="big" style="color:#ffd65a">{{ total | rupees }} paid</span>{% endif %}
+</section>
+{% if current_user.role == "business" %}
+<div class="panel" style="margin-bottom:16px">
+    <h2>Ready to pay</h2>
+    {% for t in due %}<div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ STATUS[t.status] }}</div></div><a class="btn" href="/tasks/{{ t.id }}/pay">Pay {{ t.budget_paise | rupees }}</a></div>
+    {% else %}<p class="muted">Nothing to pay. A task appears here after you accept a student.</p>{% endfor %}
+</div>
+{% endif %}
+{% if current_user.role == "student" %}
+<div class="panel">
+    {% for t, ok in work %}<div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ t.budget_paise | rupees }} · {{ STATUS[t.status] }}</div></div><span class="badge {{ 'paid' if ok else 'pending' }}">{{ "Business has paid" if ok else "Not paid yet" }}</span></div>
+    {% else %}<p class="muted">Payments show up here once you are accepted for a task.</p>{% endfor %}
+    <p class="note" style="margin-top:14px">Payouts to students are not handled inside the site yet.</p>
+</div>
+{% else %}
+<div class="panel">
+    <h2>History</h2>
+    {% for p, t in history %}
+    <div class="item">
+        <div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ "UPI, UTR " ~ p.razorpay_payment_id if p.razorpay_order_id.startswith("upi_") else "Razorpay " ~ p.razorpay_order_id }}</div></div>
+        <div class="actions"><strong>{{ p.amount_paise | rupees }}</strong> <span class="badge {{ p.status }}">{{ "Waiting" if p.status == "review" else p.status }}</span>
+        {% if current_user.role == "admin" and p.status == "review" %}{% for decision, text in [("approve", "Money received"), ("reject", "Not found")] %}<form method="post" action="/payments/upi/{{ p.id }}/{{ decision }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">{{ text }}</button></form>{% endfor %}{% endif %}
+        </div>
+    </div>
+    {% else %}<p class="muted">No payments yet.</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

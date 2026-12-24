@@ -1,125 +1,143 @@
 {% extends "base.html" %}
-{% block title %}{{ task.title }} — Taskora{% endblock %}
+{% block title %}{{ task.title }} — Yuvora{% endblock %}
+{% from "_macros.html" import task_tile %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 {% block content %}
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<p><a href="/explore">Back to all tasks</a></p>
+{% set done = request.query_params.get("done") %}
+{% if done %}<div class="toast" role="status">{{ {"posted": "Task posted", "applied": "Application sent", "accepted": "Student accepted", "shortlisted": "Shortlisted", "rejected": "Application rejected", "submitted": "Work submitted", "approved": "Work approved", "changes": "Changes requested", "cancelled": "Task cancelled", "withdrawn": "Application withdrawn", "edited": "Task updated", "utr": "UTR sent for checking", "paid": "Payment received"}.get(done, "Done") }}</div>{% endif %}
 
-    <div class="card">
-        <a class="btn btn-ghost" href="/">← Back to Tasks</a>
-        <div style="margin-top:12px;">
-            <span class="badge">{{ task.status }}</span>
-            <h1 style="margin:8px 0 4px;">{{ task.title }}</h1>
-            <p class="muted">Budget: ₹{{ "%.2f"|format(task.budget_paise / 100) }} · Business #{{ task.business_id }} · Slots: {{ applications | selectattr("status", "equalto", "accepted") | list | length }} / {{ task.max_assignees }}</p>
-            <p>{{ task.description }}</p>
+{% set d = details(task) %}
+{% if task.status != "cancelled" %}
+<div class="panel" style="margin-bottom:16px"><ol class="steps">{% for name, ok in steps %}<li class="{{ 'done' if ok }}">{{ name }}</li>{% endfor %}</ol></div>
+{% endif %}
+<div class="bento">
+    <section class="tile star w2 h2 flex">
+        <div>
+            <p class="muted">{{ category(task) }} · {% if current_user %}<a href="/businesses/{{ task.business_id }}">{{ business }}</a>{% else %}{{ business }}{% endif %}</p>
+            <h2>{{ task.title }}</h2>
+        </div>
+        <p style="white-space:pre-line;margin:0">{{ d.body }}</p>
+        <div><span class="badge {{ task.status }}">{{ STATUS[task.status] }}</span></div>
+    </section>
+    <div class="tile tint-b flex"><span class="muted">Task budget</span><span class="big">{{ task.budget_paise | rupees }}</span></div>
+    <div class="tile tint-a flex"><span class="muted">Spots filled</span><span class="big">{{ accepted }} of {{ task.max_assignees }}</span></div>
+
+    {% if d.skills or d.deliverables or d.deadline or d.mode %}
+    <div class="panel w4">
+        <div class="fields">
+            {% if d.deliverables %}<div class="full"><h3>What to hand over</h3><p>{{ d.deliverables }}</p></div>{% endif %}
+            {% if d.skills %}<div><h3>Skills needed</h3><div class="chips tags">{% for s in d.skills %}<span class="tag {{ 'hit' if s in my_match }}">{{ s }}</span>{% endfor %}</div>{% if my_match %}<p class="muted" style="margin-top:8px">Green skills are on your profile.</p>{% endif %}</div>{% endif %}
+            {% if d.deadline or d.mode %}<div><h3>Timing</h3><p>{% if d.deadline %}{{ d.deadline }} ({{ d.due }})<br>{% endif %}{{ d.mode }}</p></div>{% endif %}
         </div>
     </div>
+    {% endif %}
 
-    <div class="row">
-        <div class="col card">
-            {% if current_user and current_user.role == "student" %}
-                <h2 style="margin-top:0;">Apply (Student)</h2>
+    <div class="tile w2">
+        {% if not current_user %}
+            <h3>Want this task?</h3>
+            <p><a class="btn" href="/login">Log in to apply</a> <a class="btn btn-light" href="/signup">Create an account</a></p>
+        {% elif current_user.role == "student" %}
+            {% if my_app and my_app.status == "accepted" %}
+                <h3>You are on this task</h3><p>Send your work in the box below.</p>
+            {% elif my_app %}
+                <h3>Your application</h3><p><span class="badge {{ my_app.status }}">{{ my_app.status }}</span></p><p class="muted">{{ my_app.pitch }}</p>
+                {% if my_app.status in ["applied", "shortlisted"] %}<form method="post" action="/tasks/{{ task.id }}/withdraw" onsubmit="return confirm('Withdraw your application?')">{{ csrf() }}<button class="btn btn-light btn-small" type="submit">Withdraw application</button></form>{% endif %}
+            {% elif task.status == "open" %}
                 <form method="post" action="/tasks/{{ task.id }}/apply-form">
-                    <label for="pitch">Pitch</label>
-                    <textarea id="pitch" name="pitch" rows="3" required placeholder="Why you're a good fit..."></textarea>
-                    <button class="btn" type="submit">Send Application</button>
+                    {{ csrf() }}
+                    <label>Why are you a good fit?<textarea name="pitch" rows="3" required minlength="3"></textarea></label>
+                    <button class="btn" type="submit" data-party>Send application</button>
                 </form>
-                <hr style="border:0;border-top:1px solid #d8dde6;margin:14px 0;">
+            {% else %}
+                <h3>Applications are closed</h3><p><a href="/explore">Find another task</a></p>
             {% endif %}
+        {% elif owner %}
+            <h3>Payment</h3>
+            {% if paid %}
+                <p><span class="badge paid">Paid</span> Yuvora has received this payment.</p>
+            {% elif upi_waiting %}
+                <p><span class="badge review">Waiting for confirmation</span></p>
+                <p class="muted">We are checking UTR {{ upi_waiting.razorpay_payment_id }}.</p>
+            {% elif task.status in ["assigned", "submitted", "completed"] %}
+                <p class="muted">Pay with Razorpay or a UPI QR code.</p>
+                <a class="btn btn-gold" href="/tasks/{{ task.id }}/pay">Pay {{ task.budget_paise | rupees }}</a>
+            {% else %}
+                <p class="muted">You can pay after you accept a student.</p>
+            {% endif %}
+        {% elif manager %}
+            <h3>Admin view</h3><p class="muted">{{ "Paid" if paid else "UPI payment waiting for your check" if upi_waiting else "Not paid yet" }}</p>
+        {% else %}
+            <h3>Posted by another business</h3><p><a href="/post-task">Post your own task</a></p>
+        {% endif %}
+        {% if manager and task.status == "open" and not accepted and not paid %}
+            <form method="post" action="/tasks/{{ task.id }}/cancel" onsubmit="return confirm('Cancel this task?')">
+                {{ csrf() }}<button class="btn btn-light btn-small" type="submit">Cancel task</button>
+            </form>
+        {% endif %}
+    </div>
 
-            <h3>Applications ({{ applications|length }})</h3>
-            {% for a in applications %}
-                <p style="margin:6px 0;">
-                    <strong>#{{ a.id }}</strong> Student #{{ a.student_id }} · <span class="badge">{{ a.status }}</span><br>
-                    <span class="muted">{{ a.pitch }}</span>
-                </p>
-                {% if current_user and current_user.role == "business" and task.business_id == current_user.id and task.status == "open" and a.status == "applied" %}
-                    <form method="post" action="/tasks/{{ task.id }}/applications/{{ a.id }}/accept" style="margin:6px 0 12px;">
-                        <button class="btn" type="submit" style="padding:4px 10px;font-size:12px;">Accept & Assign</button>
+    {% if manager or my_app %}
+    <div class="panel w2">
+        <h3>{{ "Applicants" if manager else "My application" }} ({{ applications | length }})</h3>
+        {% for a, u in applications %}
+            <div class="item">
+                <div><a href="/students/{{ u.id }}">{{ u.name }}</a> <span class="badge {{ a.status }}">{{ a.status }}</span><div class="muted">{{ a.pitch }}</div>{% if manager and matches[u.id] %}<div class="chips tags" style="margin-top:6px">{% for s in matches[u.id] %}<span class="tag hit">{{ s }}</span>{% endfor %}</div>{% endif %}</div>
+                {% if owner and task.status == "open" and a.status in ["applied", "shortlisted"] %}
+                <div class="actions">
+                    {% for decision, text in [("accept", "Accept"), ("shortlist", "Shortlist"), ("reject", "Reject")] if not (decision == "shortlist" and a.status == "shortlisted") %}
+                        <form method="post" action="/tasks/{{ task.id }}/applications/{{ a.id }}/{{ decision }}">{{ csrf() }}<button class="btn btn-small {{ 'btn-light' if decision != 'accept' }}" type="submit">{{ text }}</button></form>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        {% else %}<p class="muted">No applications yet.</p>{% endfor %}
+    </div>
+    <div class="panel w2">
+        <h3>{{ "Submitted work" if manager else "My work" }} ({{ submissions | length }})</h3>
+        {% if my_app and my_app.status == "accepted" and task.status not in ["completed", "cancelled"] and not (submissions and submissions[0][0].status == "accepted") %}
+            <form method="post" action="/tasks/{{ task.id }}/submit-form">
+                {{ csrf() }}
+                <label>Link to your work<input name="submission_url" type="url" placeholder="https://"></label>
+                <label>Notes<textarea name="notes" rows="2"></textarea></label>
+                <button class="btn" type="submit" data-party>Submit work</button>
+            </form>
+        {% endif %}
+        {% for s, u in submissions %}
+            <div class="item" style="display:block">
+                <strong>Version {{ s.version }}</strong> by {{ u.name }} <span class="badge {{ s.status }}">{{ "Waiting for review" if s.status == "draft" else s.status.replace("_", " ") }}</span><br>
+                {% if s.submission_url %}{% if s.submission_url.lower().startswith(("http://", "https://")) %}<a href="{{ s.submission_url }}" target="_blank" rel="noopener noreferrer">{{ s.submission_url }}</a>{% else %}{{ s.submission_url }}{% endif %}{% endif %}
+                <div class="muted">{{ s.notes }}</div>
+                {% if s.feedback %}<p class="note"><strong>Feedback:</strong> {{ s.feedback }}</p>{% endif %}
+                {% if owner and s.status == "draft" and task.status not in ["completed", "cancelled"] %}
+                    <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/accept" style="margin:10px 0">{{ csrf() }}<button class="btn btn-small" type="submit" data-party>Approve work</button></form>
+                    <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/request-changes">
+                        {{ csrf() }}
+                        <label>What should change?<textarea name="feedback" rows="2" required></textarea></label>
+                        <button class="btn btn-light btn-small" type="submit">Request changes</button>
                     </form>
                 {% endif %}
-            {% else %}
-                <p class="muted">No applications yet.</p>
-            {% endfor %}
-        </div>
-
-        <div class="col card">
-            {% if current_user and current_user.role == "student" %}
-                <h2 style="margin-top:0;">Submit Work (Student)</h2>
-                <form method="post" action="/tasks/{{ task.id }}/submit-form">
-                    <label for="submission_url">Link (optional)</label>
-                    <input id="submission_url" name="submission_url" type="url" placeholder="https://...">
-                    <label for="notes">Notes</label>
-                    <textarea id="notes" name="notes" rows="3" placeholder="What changed in this draft..."></textarea>
-                    <button class="btn" type="submit">Upload Submission</button>
-                </form>
-                <hr style="border:0;border-top:1px solid #d8dde6;margin:14px 0;">
-            {% endif %}
-
-            <h3>Submissions ({{ submissions|length }})</h3>
-            {% for s in submissions %}
-                <div style="margin:8px 0 14px;">
-                    <p style="margin:0;">
-                        <strong>v{{ s.version }}</strong> Student #{{ s.student_id }} · <span class="badge">{{ s.status }}</span><br>
-                        {% if s.submission_url %}
-                            <a href="{{ s.submission_url }}">{{ s.submission_url }}</a><br>
-                        {% endif %}
-                        <span class="muted">{{ s.notes }}</span>
-                    </p>
-                    {% if s.feedback %}
-                        <p style="margin:6px 0;padding:8px 10px;background:#fff7ed;border-left:3px solid #ea580c;border-radius:4px;">
-                            <strong>Feedback:</strong> {{ s.feedback }}
-                        </p>
-                    {% endif %}
-                    {% if current_user and current_user.role == "business" and task.business_id == current_user.id and task.status == "submitted" and s.status != "accepted" %}
-                        <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/accept" style="display:inline;margin-right:8px;">
-                            <button class="btn" type="submit" style="padding:4px 10px;font-size:12px;">Accept & Complete Task</button>
-                        </form>
-                        <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/request-changes" style="margin-top:8px;">
-                            <label for="feedback-{{ s.id }}">Request Changes</label>
-                            <textarea id="feedback-{{ s.id }}" name="feedback" rows="2" required placeholder="What needs to be revised..."></textarea>
-                            <button class="btn btn-ghost" type="submit" style="padding:4px 10px;font-size:12px;margin-top:6px;">Send Feedback & Reopen</button>
-                        </form>
-                    {% endif %}
-                </div>
-            {% else %}
-                <p class="muted">No submissions yet.</p>
-            {% endfor %}
-        </div>
+            </div>
+        {% else %}<p class="muted">Nothing submitted yet.</p>{% endfor %}
     </div>
-
-    {% if current_user and current_user.role == "business" and task.business_id == current_user.id %}
-        <div style="margin-top:12px;">
-            <button id="pay-btn" class="btn" type="button">Pay ₹{{ "%.2f"|format(task.budget_paise / 100) }} with Razorpay</button>
-            <span id="pay-status" class="muted" style="margin-left:10px;"></span>
-        </div>
-        <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-        <script>
-            document.getElementById("pay-btn").onclick = async function () {
-                const statusEl = document.getElementById("pay-status");
-                statusEl.textContent = "Creating order...";
-                const res = await fetch("/tasks/{{ task.id }}/create-payment-order", { method: "POST" });
-                if (!res.ok) {
-                    statusEl.textContent = "Error: " + (await res.text());
-                    return;
-                }
-                const data = await res.json();
-                const options = {
-                    key: data.key_id,
-                    amount: data.amount,
-                    currency: data.currency,
-                    name: "Taskora",
-                    description: "{{ task.title|e }}",
-                    order_id: data.order_id,
-                    handler: async function (response) {
-                        const form = new FormData();
-                        form.append("razorpay_order_id", response.razorpay_order_id);
-                        form.append("razorpay_payment_id", response.razorpay_payment_id);
-                        form.append("razorpay_signature", response.razorpay_signature);
-                        const v = await fetch("/payments/verify", { method: "POST", body: form });
-                        statusEl.textContent = v.ok ? "Payment verified & marked paid!" : "Verification failed.";
-                    }
-                };
-                new Razorpay(options).open();
-            };
-        </script>
     {% endif %}
+    {% if owner and task.status == "open" and not accepted and not paid %}
+    <details class="panel w4" style="align-self:start">
+        <summary><strong>Edit this task</strong></summary>
+        <form method="post" action="/tasks/{{ task.id }}/edit" style="margin-top:14px">
+            {{ csrf() }}
+            <label>Title<input name="title" required minlength="3" maxlength="160" value="{{ task.title }}"></label>
+            <label>Description and details<textarea name="description" rows="7" required minlength="5">{{ task.description }}</textarea></label>
+            <label>Budget in ₹<input name="budget_rupees" type="number" min="1" max="500000" step="0.01" required value="{{ task.budget_paise / 100 }}"></label>
+            <button class="btn" type="submit">Save changes</button>
+        </form>
+    </details>
+    {% endif %}
+</div>
+{% if similar %}
+<div class="section"><h2>Similar open tasks</h2></div>
+<div class="bento">{% for s in similar %}{{ task_tile(s, names) }}{% endfor %}</div>
+{% endif %}
+{% endblock %}
+{% block script %}
 {% endblock %}

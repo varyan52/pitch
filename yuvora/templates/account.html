@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Account — Yuvora{% endblock %}
+{% block content %}
+<section class="tile star banner"><h1>Account</h1><p>Your name, password and sign-in.</p></section>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<div class="toast" role="status">{{ "Password changed" if saved == "password" else "Name saved" }}</div>{% endif %}
+<div class="bento">
+    <form class="panel w2" method="post" action="/account/name">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <h3>Your details</h3>
+        <p class="muted">{{ current_user.email }} · {{ current_user.role }} account</p>
+        <label>Name<input name="name" required minlength="2" maxlength="120" value="{{ current_user.name }}"></label>
+        <button class="btn" type="submit">Save name</button>
+    </form>
+    <form class="panel w2" method="post" action="/account/password">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <h3>Change password</h3>
+        <label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+        <label>New password<input name="new" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label>Repeat new password<input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
+        <button class="btn" type="submit">Change password</button>
+        <p class="muted" style="margin:10px 0 0">If you only ever signed in with Google, you have no password to change.</p>
+    </form>
+</div>
+{% endblock %}

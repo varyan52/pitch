@@ -23,6 +23,12 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
+class GoogleIdentity(Base):
+    """Links a Google account to a user. A new table, so no migration is needed."""
+    __tablename__ = "google_identities"
+    google_sub: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+
 class StudentProfile(Base):
     __tablename__ = "student_profiles"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)

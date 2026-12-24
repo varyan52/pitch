@@ -1,27 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Login — Taskora{% endblock %}
+{% block title %}Log in — Yuvora{% endblock %}
 {% block content %}
-    <div class="card" style="max-width:420px;margin:20px auto;">
-        <h1 style="margin-top:0;">Log in to Taskora</h1>
-    
-        {% if error %}
-            <p style="color:#b91c1c;background:#fee2e2;padding:8px 10px;border-radius:6px;">{{ error }}</p>
+    <div class="bento authpage">
+    <section class="tile star w2 flex"><h1>Welcome back.</h1><p>Your tasks, applicants and payments are waiting.</p></section>
+    <div class="panel w2">
+        <h2>Log in</h2>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+        {% if google_enabled %}
+            <a class="btn btn-light btn-wide" href="/auth/google/login">Continue with Google</a>
+            <p class="or">or log in with email</p>
         {% endif %}
-    
+
         <form method="post" action="/login">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <label for="email">Email</label>
-            <input id="email" name="email" type="email" required placeholder="aarav@taskora.local">
-            <label for="password">Password</label>
-            <input id="password" name="password" type="password" required placeholder="demo1234">
-            <button class="btn" type="submit">Log in</button>
+            <label>Email<input name="email" type="email" required autocomplete="email"></label>
+            <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+            <button class="btn btn-wide" type="submit">Log in</button>
         </form>
-        
-        <p class="muted" style="margin-top:12px;">
-        Demo accounts (password: <code>demo1234</code>):<br>
-        Business: <code>chai@taskora.local</code><br>
-        Student: <code>aarav@taskora.local</code><br>
-        Admin: <code>admin@taskora.local</code>
-        </p>
+
+        <p>New here? <a href="/signup">Create an account</a></p>
+        {% if demos %}
+        <p class="muted" style="margin:16px 0 8px">Try a sample account:</p>
+        <div class="actions">{% for role, email in demos %}<button type="button" class="pill" data-demo="{{ email }}">{{ role }}</button>{% endfor %}</div>
+        {% endif %}
     </div>
+</div>
+<div class="panel playground" id="playground"><p class="muted">Grab a skill and throw it.</p>{% for s in ["Canva", "Excel", "Reels", "Research", "Writing", "Figma", "Video", "Python"] %}<a class="bubble" href="/explore?q={{ s }}" draggable="false">{{ s }}</a>{% endfor %}</div>
+{% endblock %}
+
+{% block script %}
+<script>
+document.querySelectorAll("[data-demo]").forEach(function (b) {
+    b.onclick = function () {
+        document.querySelector("[name=email]").value = b.dataset.demo;
+        document.querySelector("[name=password]").value = "demo1234";
+    };
+});
+</script>
 {% endblock %}

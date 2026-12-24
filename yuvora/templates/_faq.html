@@ -1,0 +1,8 @@
+{% for q, a in [
+    ("Who can apply to tasks?", "Anyone with a student account. Verified profiles also appear in the student list that businesses browse."),
+    ("How do I get verified?", "Fill in your profile and add a link to your college ID. An admin checks it and approves or rejects it."),
+    ("How do businesses pay?", "After accepting a student, with Razorpay or a UPI QR code. UPI payments are confirmed by an admin."),
+    ("Are payouts to students automatic?", "Not yet. Student payouts are not handled inside the site."),
+    ("Can a task be edited or cancelled?", "Yes, as long as no student has been accepted and no payment has been made.")] %}
+<details class="faq"><summary>{{ q }}</summary><p>{{ a }}</p></details>
+{% endfor %}

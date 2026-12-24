@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Notifications — Yuvora{% endblock %}
+{% block content %}
+<section class="tile star banner"><h1>Notifications</h1><p>Everything that happened on your account.</p></section>
+<div class="panel">
+    {% for n in notes %}<div class="item">{% if n.is_read %}<span>{{ n.message }}</span>{% else %}<strong>{{ n.message }}</strong>{% endif %}<span class="muted">{{ n.created_at.strftime("%d %b") if n.created_at }}</span></div>{% else %}<p class="muted">Nothing yet.</p>{% endfor %}
+</div>
+{% if unread %}<form method="post" action="/notifications/read" style="margin-top:14px"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit">Mark all as read</button></form>{% endif %}
+{% endblock %}

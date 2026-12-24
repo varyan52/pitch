@@ -1,65 +1,86 @@
 {% extends "base.html" %}
-{% block title %}Taskora — Tasks{% endblock %}
+{% from "_macros.html" import task_tile %}
 {% block content %}
-    <div class="card">
-        <h1 style="margin-top:0;">Open &amp; Active Tasks</h1>
-        <p class="muted">Server-rendered MVP shell. Drop Uiverse HTML/CSS cards or toggles here as you go.</p>
-        <form method="get" action="/" class="row">
-        <div class="col">
-            <label for="status">Filter by status</label>
-            <select id="status" name="status">
-            <option value="">All</option>
-            {% for s in ["open", "assigned", "submitted", "completed", "cancelled"] %}
-                <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
-            {% endfor %}
-            </select>
+<div class="bento">
+    <section class="tile star w2 h2 flex">
+        <div>
+            <h1>Your time deserves to earn.</h1>
+            <p class="typed">Get paid to <span id="typed" data-words="design posters|edit reels|clean up sheets|write captions|build pitch decks|research markets">design posters</span><i aria-hidden="true"></i></p>
+            <p style="margin-top:14px">Short paid tasks for college students. Quick, affordable help for local businesses.</p>
         </div>
-        <div class="col" style="align-self:flex-end;">
-            <button class="btn" type="submit">Apply</button>
-        </div>
+        <form class="actions" action="/explore" role="search">
+            <input name="q" placeholder="Search tasks: poster, Excel, video" aria-label="Search tasks" style="flex:1;min-width:180px;margin:0">
+            <button class="btn btn-gold" type="submit">Search</button>
         </form>
-    </div>
-
-    {% if current_user and current_user.role == "business" %}
-        <div class="card">
-            <h2 style="margin-top:0;">Post a New Task (Business)</h2>
-            <form method="post" action="/tasks/new">
-                <div class="row">
-                    <!-- <div class="col">
-                        <label for="business_id">Business ID</label>
-                        <input id="business_id" name="business_id" type="number" value="2" required>
-                    </div> -->
-                    <div class="col">
-                        <label for="budget_rupees">Budget (₹)</label>
-                        <input id="budget_rupees" name="budget_rupees" type="number" step="0.01" min="1" required placeholder="500">
-                    </div>
-                </div>
-                <label for="title">Title</label>
-                <input id="title" name="title" type="text" required placeholder="e.g. Design an event flyer">
-                
-                <label for="max_assignees">Assignees Needed</label>
-                <input id="max_assignees" name="max_assignees" type="number" min="1" max="20" value="1" required>
-                
-                <label for="description">Description</label>
-                <textarea id="description" name="description" rows="2" required></textarea>
-                
-                <button class="btn" type="submit">Create Task</button>
-            </form>
+        <div class="actions">
+            {% if not current_user %}
+                <a class="btn btn-gold" href="/signup">Join as a student</a>
+                <a class="btn btn-light" href="/signup?role=business">Hire a student</a>
+            {% else %}
+                <a class="btn btn-gold" href="/dashboard">Open my dashboard</a>
+            {% endif %}
         </div>
+    </section>
+    {% if star %}
+    <a class="tile w2 tint-b" href="/tasks/{{ star.id }}/view">
+        <div>
+            <p class="muted">Best paying task right now</p>
+            <h2>{{ star.title }}</h2>
+        </div>
+        <span class="big" data-count="{{ star.budget_paise // 100 }}" data-unit="₹">{{ star.budget_paise | rupees }}</span>
+    </a>
     {% endif %}
-
-    {% if tasks %}
-        {% for t in tasks %}
-        <div class="card">
-            <span class="badge">{{ t.status }}</span>
-            <h2 style="margin:8px 0 4px;"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a></h2>
-            <p class="muted">Budget: ₹{{ "%.2f"|format(t.budget_paise / 100) }} · Business #{{ t.business_id }}</p>
-            <p>{{ t.description }}</p>
-        </div>
-        {% endfor %}
+    <a class="tile tint-a" href="/explore">
+        <span class="big" data-count="{{ open_count }}">{{ open_count }}</span>
+        <h3>Open tasks worth {{ open_value | rupees }}</h3>
+    </a>
+    {% if current_user and current_user.role == "student" %}
+    <a class="tile tint-c" href="/dashboard"><p class="muted">Get verified, get picked</p><h3>Complete your profile</h3></a>
     {% else %}
-        <div class="card">
-        <p class="muted" style="margin:0;">No tasks yet. Seed the DB next (Step 3) or post one in <a href="/docs">/docs</a>.</p>
-        </div>
+    <a class="tile tint-c" href="{{ '/post-task' if current_user and current_user.role == 'business' else '/signup?role=business' }}"><p class="muted">For businesses</p><h3>Post a task in two minutes</h3></a>
     {% endif %}
+</div>
+
+
+
+{% if tasks %}
+<div class="marquee" aria-label="Open tasks">
+    <div>
+        {% for copy in [1, 2] %}{% for t in tasks %}<a href="/tasks/{{ t.id }}/view" {% if copy == 2 %}aria-hidden="true" tabindex="-1"{% endif %}>{{ t.title }} <b>{{ t.budget_paise | rupees }}</b></a>{% endfor %}{% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="panel playground" id="playground">
+    <p class="muted">Grab a skill and throw it. Tap one to see its tasks.</p>
+    {% for s in ["Canva", "Excel", "Reels", "Research", "Writing", "PowerPoint", "Instagram", "Figma", "Data entry", "Video", "Poster", "Python"] %}<a class="bubble" href="/explore?q={{ s | urlencode }}" draggable="false">{{ s }}</a>{% endfor %}
+</div>
+
+<div class="section"><h2 id="tasks">Latest tasks</h2><a href="/explore">See every task</a></div>
+<div class="bento">
+    {% for t in tasks %}
+        {{ task_tile(t, names, "", false, counts) }}
+    {% else %}
+        <div class="tile w4"><h3>No open tasks yet</h3><p class="muted">New tasks show up here as businesses post them.</p></div>
+    {% endfor %}
+</div>
+
+<div class="section"><h2>Find work by skill</h2></div>
+<div class="bento" style="grid-auto-rows:minmax(96px,auto)">
+    {% for name, n in categories %}
+        <a class="tile {{ ['tint-d', 'tint-a', 'tint-b', 'tint-c'][loop.index0 % 4] }}" href="/explore?cat={{ name | urlencode }}"><span class="emoji" aria-hidden="true">{{ ["⌨️", "🔍", "🎨", "📱", "📊", "🎬", "📣", "✍️", "🤖", "🗂️"][loop.index0 % 10] }}</span><h3>{{ name }}</h3><span class="muted">{{ n }} open</span></a>
+    {% endfor %}
+</div>
+
+<div class="section"><h2>How Yuvora works</h2><a href="/about">More about us</a></div>
+<div class="bento">
+    {% for heading, steps, label, url in [
+        ("For students", ["Add your college and skills.", "Apply with a short pitch.", "Submit your work online.", "Build a record of approved tasks."], "Join as a student", "/signup"),
+        ("For businesses", ["Describe the task and set a budget.", "Compare applicants and their skills.", "Approve the work or ask for changes.", "Pay with Razorpay or UPI."], "Hire a student", "/signup?role=business")] %}
+        <div class="panel w2"><h3>{{ heading }}</h3><ol style="padding-left:20px">{% for s in steps %}<li style="margin-bottom:6px">{{ s }}</li>{% endfor %}</ol>{% if not current_user %}<a class="btn" href="{{ url }}">{{ label }}</a>{% endif %}</div>
+    {% endfor %}
+</div>
+
+<div class="section"><h2>Common questions</h2><a href="/faq">All questions</a></div>
+<div class="panel">{% include "_faq.html" %}</div>
 {% endblock %}

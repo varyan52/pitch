@@ -1,0 +1,79 @@
+{% extends "dash.html" %}
+{% from "_macros.html" import checklist_panel %}
+{% block tabs %}
+<section class="tab" data-tab="Overview">
+    <div class="bento">
+        <div class="tile star w2 h2 flex">
+            {% if active %}
+                <p class="muted">Your current task</p>
+                <h2>{{ active[0].title }}</h2>
+                <p><span class="badge {{ active[0].status }}">{{ STATUS[active[0].status] }}</span> &nbsp; {{ active[0].budget_paise | rupees }}</p>
+                <div><a class="btn btn-gold" href="/tasks/{{ active[0].id }}/view">Open task</a></div>
+            {% else %}
+                <h2>No task in progress</h2>
+                <p>Apply to a few tasks that match your skills.</p>
+                <div><a class="btn btn-gold" href="/explore">Find a task</a></div>
+            {% endif %}
+        </div>
+        {% for label, value, unit in stats %}
+            <div class="tile {{ ['tint-b', 'tint-c', 'tint-a', 'tint-d'][loop.index0] }} flex"><span class="muted">{{ label }}</span><span class="big" data-count="{{ value }}" data-unit="{{ unit }}">{{ unit }}{{ "{:,}".format(value) }}</span></div>
+        {% endfor %}
+        <div class="panel w2 h2">
+            <h3>Recommended for you</h3>
+            {% for t in recommended %}
+                <div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ category(t) }}</div></div><strong>{{ t.budget_paise | rupees }}</strong></div>
+            {% else %}<p class="muted">No new tasks right now.</p>{% endfor %}
+        </div>
+        <div class="panel h2" style="text-align:center">
+            <h3>Profile strength</h3>
+            <div class="ring" style="--to: {{ complete }}"><b>{{ complete }}%</b></div>
+            <p class="muted" style="margin-top:12px">{% if profile %}Verification: <span class="badge {{ profile.verification_status }}">{{ profile.verification_status }}</span><br><a href="/students/{{ current_user.id }}">View my public profile</a>{% else %}Fill in the My profile tab to get verified.{% endif %}</p>
+        </div>
+        <div class="panel h2">{% include "_updates.html" %}</div>
+        {{ checklist_panel(checklist) }}
+        <div class="panel">
+            <h3>My applications</h3>
+            {% set most = pipeline | map(attribute=1) | max %}
+            {% for name, n in pipeline %}<div class="bar"><span>{{ name }}</span><i style="width: {{ 100 * n / most if most else 0 }}%"></i><span>{{ n }}</span></div>{% endfor %}
+        </div>
+        <div class="panel">
+            <h3>Deadlines</h3>
+            {% for d, t in deadlines %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span class="muted">{{ d.due }}</span></div>{% else %}<p class="muted">Nothing due.</p>{% endfor %}
+        </div>
+    </div>
+</section>
+<section class="tab" data-tab="My work">
+    <div class="bento">
+        {% for heading, wanted in [("Active", "active"), ("Applied", "applied"), ("Completed", "completed")] %}
+        <div class="panel {{ 'w4' if loop.last else 'w2' }}">
+            <h3>{{ heading }}</h3>
+            {% set found = false %}
+            {% for a, t in rows %}
+                {% set group = "completed" if a.status == "accepted" and t.status == "completed" else "active" if a.status == "accepted" else "applied" %}
+                {% if group == wanted %}
+                    <div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ t.budget_paise | rupees }}</div></div><span class="badge {{ a.status if wanted == 'applied' else t.status }}">{{ a.status if wanted == "applied" else STATUS[t.status] }}</span></div>
+                {% endif %}
+            {% endfor %}
+            {% if not rows %}<p class="muted">Nothing here yet.</p>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="My profile">
+    <div class="panel">
+        <h2>My profile</h2>
+        <form method="post" action="/dashboard/student-profile">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="fields">
+                <label class="full">College<input name="college_name" required minlength="2" maxlength="200" value="{{ profile.college_name if profile }}"></label>
+                <label>Degree or stream<input name="degree_or_stream" required minlength="2" maxlength="120" value="{{ profile.degree_or_stream if profile }}"></label>
+                <label>Graduation year<input name="graduation_year" type="number" min="1990" max="2035" required value="{{ profile.graduation_year if profile }}"></label>
+                <label class="full">Skills, separated by commas<textarea name="skills_text" rows="3" placeholder="Canva, Excel, video editing">{{ profile.skills_text if profile }}</textarea></label>
+                <label>Portfolio link<input name="portfolio_url" type="url" placeholder="https://" value="{{ (profile.portfolio_url or '') if profile }}"></label>
+                <label>College ID link (only you and admins see it)<input name="id_proof_url" type="url" placeholder="https://" value="{{ (profile.id_proof_url or '') if profile }}"></label>
+            </div>
+            <button class="btn" type="submit">Save profile</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

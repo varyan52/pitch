@@ -1,0 +1,86 @@
+{% extends "dash.html" %}
+
+{% macro decide(kind, id) %}
+<form class="actions" method="post" action="/dashboard/verify/{{ kind }}/{{ id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-small" name="decision" value="verified">Approve</button>
+    <button class="btn btn-light btn-small" name="decision" value="rejected">Reject</button>
+</form>
+{% endmacro %}
+
+{% block tabs %}
+{% set checks = payments | selectattr("0.status", "equalto", "review") | list %}
+{% if checks %}
+<div class="panel" style="margin-bottom:16px">
+    <h2>UPI payments to check</h2>
+    <p class="muted">Approve only after you see this amount and UTR in the bank or UPI app.</p>
+    {% for p, t in checks %}
+    <div class="item">
+        <div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ p.amount_paise | rupees }} · UTR {{ p.razorpay_payment_id }}</div></div>
+        <div class="actions">
+            {% for decision, text in [("approve", "Money received"), ("reject", "Not found")] %}
+            <form method="post" action="/payments/upi/{{ p.id }}/{{ decision }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-small {{ 'btn-light' if decision == 'reject' }}" type="submit">{{ text }}</button></form>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+<div class="bento">
+    {% for label, value, unit in stats %}
+        <div class="tile {{ ['tint-b', 'tint-c', 'tint-a', 'tint-d'][loop.index0] }} flex"><span class="muted">{{ label }}</span><span class="big" data-count="{{ value }}" data-unit="{{ unit }}">{{ value }}</span></div>
+    {% endfor %}
+</div>
+<section class="tab" data-tab="Verifications">
+    <div class="bento">
+        <div class="panel w2">
+            <h2>Students waiting</h2>
+            {% for p, u in students %}
+                <div class="item">
+                    <div><strong>{{ u.name }}</strong><div class="muted">{{ u.email }}<br>{{ p.college_name }}, {{ p.degree_or_stream }}, {{ p.graduation_year }}</div>
+                        {% if p.id_proof_url and p.id_proof_url.lower().startswith(("http://", "https://")) %}<a href="{{ p.id_proof_url }}" target="_blank" rel="noopener noreferrer">View ID proof</a>{% else %}<span class="muted">No ID proof added</span>{% endif %}
+                    </div>
+                    {{ decide("student", u.id) }}
+                </div>
+            {% else %}<p class="muted">All caught up.</p>{% endfor %}
+        </div>
+        <div class="panel w2">
+            <h2>Businesses waiting</h2>
+            {% for p, u in businesses %}
+                <div class="item">
+                    <div><strong>{{ p.display_name }}</strong><div class="muted">{{ u.email }}<br>{{ p.city }}, {{ p.state }}<br>GST/Reg: {{ p.gst_or_reg_number or "not given" }}</div></div>
+                    {{ decide("business", u.id) }}
+                </div>
+            {% else %}<p class="muted">All caught up.</p>{% endfor %}
+        </div>
+    </div>
+</section>
+<section class="tab" data-tab="Users">
+    <div class="panel"><h2>Users</h2>
+        {% for u in users %}<div class="item"><div>{% if u.role == "student" %}<a href="/students/{{ u.id }}">{{ u.name }}</a>{% else %}<strong>{{ u.name }}</strong>{% endif %}<div class="muted">{{ u.email }}</div></div><span class="badge">{{ u.role }}</span></div>{% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Tasks">
+    <div class="panel"><h2>Tasks</h2>
+        {% for t in tasks %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span><strong>{{ t.budget_paise | rupees }}</strong> <span class="badge {{ t.status }}">{{ STATUS[t.status] }}</span></span></div>{% else %}<p class="muted">No tasks yet.</p>{% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Payments">
+    <div class="panel"><h2>Payments</h2>
+        {% for p, t in payments %}<div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ p.razorpay_order_id }}</div></div><span><strong>{{ p.amount_paise | rupees }}</strong> <span class="badge {{ p.status }}">{{ p.status }}</span></span></div>{% else %}<p class="muted">No payments yet.</p>{% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Activity">
+    <div class="bento">
+        <div class="panel w2">
+            <h2>Recent admin actions</h2>
+            {% for x in log %}<div class="item"><span>{{ x.action.replace("_", " ") }} (user #{{ x.target_id }})</span><span class="muted">{{ x.created_at.strftime("%d %b, %H:%M") }} UTC</span></div>{% else %}<p class="muted">No actions yet.</p>{% endfor %}
+        </div>
+        <div class="panel w2">
+            <h2>Tasks by status</h2>
+            {% set most = by_status | map(attribute=1) | max %}
+            {% for name, n in by_status %}<div class="bar"><span>{{ name }}</span><i style="width: {{ 100 * n / most if most else 0 }}%"></i><span>{{ n }}</span></div>{% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}About — Yuvora{% endblock %}
+{% block content %}
+<div class="bento">
+    <section class="tile star w2 h2 flex">
+        <h1>Making student ambition economically valuable.</h1>
+        <p>Many students want flexible earnings. Many small businesses are stuck with a three-hour job: a spreadsheet, a pitch deck, a poster. Yuvora connects the two.</p>
+    </section>
+    <div class="tile w2 tint-a"><h3>Our mission</h3><p>Let every college student earn through clear, paid micro-projects, with no full-time commitment or past experience needed.</p></div>
+    <div class="tile w2 tint-d"><h3>Our vision</h3><p>Connect every campus to real opportunity, and let small businesses hand off work in minutes with confidence.</p></div>
+    {% for heading, tint, steps in [
+        ("How it works for students", "", ["Create a free profile with your college and skills.", "Find paid tasks that fit your time.", "Apply with a short pitch.", "Do the task and submit your work.", "Get your work approved and build your record."]),
+        ("How it works for businesses", "", ["Post a task in plain language.", "Set a fixed budget and deadline.", "Look through applicants and their profiles.", "Accept a student in one click.", "Review the work and pay with Razorpay or UPI."])] %}
+        <div class="panel w2"><h2>{{ heading }}</h2><ol style="padding-left:20px;margin:0">{% for s in steps %}<li style="margin-bottom:8px">{{ s }}</li>{% endfor %}</ol></div>
+    {% endfor %}
+</div>
+{% endblock %}

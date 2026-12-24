@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Post a task — Yuvora{% endblock %}
+{% block content %}
+<section class="tile star banner"><h1>Post a task</h1><p>Say what you need and watch the preview update.</p></section>
+<div class="bento">
+    <form class="panel w2" method="post" action="/tasks/new" id="task-form" style="grid-row:span 3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="fields">
+            <label class="full">Title<input name="title" required minlength="3" maxlength="160" placeholder="Design a poster for our weekend sale"></label>
+            <label class="full">What needs to be done?<textarea name="description" rows="4" required minlength="5"></textarea></label>
+            <label>Category<select name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+            <label>Skills needed<input name="skills" placeholder="Canva, copywriting"></label>
+            <label>Budget in ₹<input name="budget_rupees" type="number" min="1" max="500000" required></label>
+            <label>Students needed<input name="max_assignees" type="number" min="1" max="20" value="1" required></label>
+            <label>Deadline<input name="deadline" type="date"></label>
+            <label>Work mode<select name="work_mode"><option>Remote</option><option>On-site</option><option>Hybrid</option></select></label>
+            <label class="full">What should the student hand over?<input name="deliverables" placeholder="1 poster as PNG and PDF"></label>
+        </div>
+        <button class="btn btn-wide" type="submit" data-party>Post task</button>
+    </form>
+    <aside class="tile w2 tint-d" aria-live="polite">
+        <p class="muted">Preview: how students will see it</p>
+        <p class="muted" id="p-category"></p>
+        <h2 id="p-title">Your task title</h2>
+        <p id="p-description" style="white-space:pre-line">Your description appears here.</p>
+        <span class="big" id="p-budget">₹0</span>
+        <p class="muted" id="p-extra"></p>
+    </aside>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+    var f = document.getElementById("task-form");
+    function show(id, text) { document.getElementById(id).textContent = text; }
+    function update() {
+        show("p-category", f.category.value);
+        show("p-title", f.title.value || "Your task title");
+        show("p-description", f.description.value || "Your description appears here.");
+        show("p-budget", "₹" + Number(f.budget_rupees.value || 0).toLocaleString("en-US"));
+        show("p-extra", [f.skills.value, f.work_mode.value, f.deadline.value && "Due " + f.deadline.value,
+                         f.max_assignees.value + " student(s)", f.deliverables.value].filter(Boolean).join(" · "));
+    }
+    f.addEventListener("input", update);
+    f.deadline.min = new Date().toISOString().slice(0, 10);
+    update();
+})();
+</script>
+{% endblock %}

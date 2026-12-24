@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Pay — Yuvora{% endblock %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% block content %}
+<p><a href="/payments">Back to payments</a></p>
+<div class="bento">
+    <section class="tile star w4 flex">
+        <h1>{{ "Paid" if paid else "Checkout" }}</h1>
+        <p style="margin:0">{{ task.title }} · {% for s in students %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        <span class="big" style="color:#ffd65a">{{ task.budget_paise | rupees }}</span>
+    </section>
+    {% if paid %}
+    <div class="panel w4"><p><span class="badge paid">Paid</span> Yuvora has received this payment.</p><a class="btn" href="/tasks/{{ task.id }}/view">Back to the task</a></div>
+    {% elif upi_waiting %}
+    <div class="panel w4"><p><span class="badge review">Waiting for confirmation</span></p><p>An admin is checking UTR {{ upi_waiting.razorpay_payment_id }}. You will get a notification.</p></div>
+    {% else %}
+    <div class="panel w2">
+        <h2>Razorpay</h2>
+        <p class="muted">Cards, netbanking, wallets and UPI. Confirmed automatically.</p>
+        {% if razorpay_ready %}
+            {% if test_mode %}<p class="note">Test mode: pick Netbanking, then Success. No real money moves.</p>{% endif %}
+            <button id="pay-btn" class="btn btn-wide" type="button">Pay {{ task.budget_paise | rupees }} with Razorpay</button>
+            <p id="pay-status" class="muted" role="status" style="margin-top:10px"></p>
+        {% else %}
+            <p class="note">Not set up yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your .env file and restart the server.</p>
+        {% endif %}
+    </div>
+    <div class="panel w2">
+        <h2>UPI QR</h2>
+        {% if upi %}
+            <p class="muted">1. Scan and pay {{ task.budget_paise | rupees }}. This is real money.</p>
+            <div class="qr" role="img" aria-label="UPI QR code">{{ upi.qr | safe }}</div>
+            <p class="muted">Paying {{ upi.name }} ({{ upi.id }}). <a href="{{ upi.link }}">Open UPI app</a> on a phone.</p>
+            <form method="post" action="/tasks/{{ task.id }}/upi-payment">
+                {{ csrf() }}
+                <label>2. Enter the 12-digit UTR<input name="utr" inputmode="numeric" pattern="[0-9 ]{12,15}" maxlength="15" required></label>
+                <button class="btn btn-wide" type="submit">Send for confirmation</button>
+            </form>
+        {% else %}
+            <p class="note">Not set up yet. Add UPI_ID to your .env file and restart the server.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+{% if razorpay_ready and not paid and not upi_waiting %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+    var button = document.getElementById("pay-btn"), status = document.getElementById("pay-status");
+    var headers = { "X-CSRF-Token": {{ csrf_token | tojson }} };
+    function fail(message) { status.textContent = message; button.disabled = false; }
+    button.onclick = async function () {
+        if (!window.Razorpay) return fail("Razorpay did not load. Check your internet and refresh.");
+        button.disabled = true;
+        status.textContent = "Creating your order...";
+        var res = await fetch("/tasks/{{ task.id }}/create-payment-order", { method: "POST", headers: headers });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) return fail(data.detail || "Could not start the payment.");
+        var checkout = new Razorpay({
+            key: data.key_id, amount: data.amount, currency: data.currency, order_id: data.order_id,
+            name: "Yuvora", description: {{ task.title | tojson }},
+            prefill: { name: data.name, email: data.email },
+            modal: { ondismiss: function () { fail("Payment window closed. Nothing was charged."); } },
+            handler: async function (reply) {
+                status.textContent = "Checking the payment...";
+                var form = new FormData();
+                Object.keys(reply).forEach(function (k) { form.append(k, reply[k]); });
+                var check = await fetch("/payments/verify", { method: "POST", headers: headers, body: form });
+                if (check.ok) location.href = "/tasks/{{ task.id }}/view?done=paid";
+                else fail("We could not confirm the payment. Note this ID: " + reply.razorpay_payment_id);
+            }
+        });
+        checkout.on("payment.failed", function (e) { fail("Payment failed: " + e.error.description); });
+        checkout.open();
+    };
+})();
+</script>
+{% endif %}
+{% endblock %}

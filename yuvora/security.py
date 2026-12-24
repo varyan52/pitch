@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.exceptions import UnknownHashError
 
 SECRET_KEY = os.getenv("TASKORA_SECRET_KEY", "dev-change-me-in-production-taskora-secret")
 ALGORITHM = "HS256"
@@ -16,7 +17,10 @@ def hash_password(plain: str) -> str:
     return password_hash.hash(plain)
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return password_hash.verify(plain, hashed)
+    try:
+        return password_hash.verify(plain, hashed)
+    except UnknownHashError:  # e.g. an old SHA-256 hash from early testing
+        return False
 
 def create_session_token(user_id: int, role: str, days: int = 7) -> str:
     now = datetime.now(UTC)
