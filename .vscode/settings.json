@@ -43,5 +43,12 @@
         "yhbn",
         "yuvora",
         "Yuvora"
-    ]
+    ],
+    "ruff.configuration": {
+        "lint": {
+            "ignore": [
+                "B008"
+            ]
+        }
+    }
 }
