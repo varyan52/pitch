@@ -1,50 +1,100 @@
 {% extends "base.html" %}
-{% block title %}Pay — Yuvora{% endblock %}
+{% block title %}Pay finder's fee — Yuvora{% endblock %}
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 {% block content %}
 <p><a href="/payments">Back to payments</a></p>
 <div class="bento">
     <section class="tile star w4 flex">
-        <h1>{{ "Paid" if paid else "Checkout" }}</h1>
+        <h1>{{ "Match unlocked" if unlocked else "Pay finder's fee" }}</h1>
         <p style="margin:0">{{ task.title }} · {% for s in students %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
-        <span class="big" style="color:#ffd65a">{{ task.budget_paise | rupees }}</span>
+        <div>
+            <span class="big" style="color:#ffd65a">{{ fee_paise | rupees }}</span>
+            <p class="muted" style="margin:4px 0 0">Platform finder's fee ({{ fee_percent }}%, min {{ min_fee_paise | rupees }}) · unlocks student contact details</p>
+        </div>
     </section>
-    {% if paid %}
-    <div class="panel w4"><p><span class="badge paid">Paid</span> Yuvora has received this payment.</p><a class="btn" href="/tasks/{{ task.id }}/view">Back to the task</a></div>
+    <div class="panel w4">
+        <h2>How this payment works</h2>
+        <div class="item">
+            <div><strong>Platform finder's fee (paid now to Yuvora)</strong><div class="muted">{{ fee_percent }}% of task budget, minimum {{ min_fee_paise | rupees }} — unlocks student contact details</div></div>
+            <strong>{{ fee_paise | rupees }}</strong>
+        </div>
+        <div class="item">
+            <div><strong>Task budget (direct student pay)</strong><div class="muted">Paid directly to the student off-platform — NOT held by Yuvora</div></div>
+            <strong>{{ task.budget_paise | rupees }}</strong>
+        </div>
+        <p class="note" style="margin:12px 0 0"><strong>No escrow:</strong> Yuvora does NOT act as an escrow or hold student wages. Paying the finder's fee unlocks the student's contact details so you can pay them directly off-platform.</p>
+    </div>
+    {% if unlocked %}
+    <div class="panel w4">
+        <p><span class="badge unlocked">Match unlocked</span> Yuvora has received the {{ fee_paise | rupees }} platform finder's fee.</p>
+        <p>Next step: pay <strong>{{ task.budget_paise | rupees }}</strong> directly to the student off-platform, then generate and share the on-site completion OTP from the task page.</p>
+        <a class="btn" href="/tasks/{{ task.id }}/view">Back to the task</a>
+    </div>
+    {% if direct_payments %}
+    <div class="panel w4">
+        <h2>Pay student directly ({{ task.budget_paise | rupees }})</h2>
+        <p class="muted">Send the task budget directly to the student off-platform. Yuvora does not collect or hold student wages.</p>
+        <div class="bento" style="margin-top:14px;margin-bottom:0">
+        {% for dp in direct_payments %}
+            <div class="panel w2" style="box-shadow:none">
+                <h3>{{ dp.student.name }}</h3>
+                {% if dp.upi %}
+                    <p class="muted">Scan and pay <strong>{{ task.budget_paise | rupees }}</strong> directly to <strong>{{ dp.student.name }}</strong> via UPI.</p>
+                    <div class="qr" role="img" aria-label="Direct UPI QR code for {{ dp.student.name }}">{{ dp.upi.qr | safe }}</div>
+                    <p class="muted" style="margin-bottom:8px">UPI ID: <strong>{{ dp.upi.id }}</strong></p>
+                    <a class="btn btn-small" href="{{ dp.upi.link }}">Open UPI app</a>
+                {% elif dp.is_cash_default %}
+                    <p><span class="badge pending">Cash payment</span></p>
+                    <p class="muted">Pay {{ task.budget_paise | rupees }} directly to {{ dp.student.name }} in cash on-site, since no UPI ID is set on their profile.</p>
+                {% else %}
+                    <p><strong>{{ PAYMENT_METHODS.get(dp.method, dp.method) }}</strong></p>
+                    <p class="muted">{{ dp.handle or "Coordinate directly on-site" }}</p>
+                {% endif %}
+            </div>
+        {% endfor %}
+        </div>
+    </div>
+    {% endif %}
     {% elif upi_waiting %}
-    <div class="panel w4"><p><span class="badge review">Waiting for confirmation</span></p><p>An admin is checking UTR {{ upi_waiting.razorpay_payment_id }}. You will get a notification.</p></div>
+    <div class="panel w4"><p><span class="badge review">Waiting for confirmation</span></p><p>An admin is checking your {{ fee_paise | rupees }} finder's fee transfer (UTR {{ upi_waiting.razorpay_payment_id }}). You will get a notification once your match is unlocked.</p></div>
+    {% else %}
+    {% if razorpay_ready %}
+    <div class="panel {{ 'w2' if upi else 'w4' }}">
+        <h2>Razorpay (finder's fee)</h2>
+        <p class="muted">Cards, netbanking, wallets and UPI. Pays {{ fee_paise | rupees }} to Yuvora and unlocks the match automatically.</p>
+        {% if test_mode %}<p class="note">Test mode: pick Netbanking, then Success. No real money moves.</p>{% endif %}
+        <button id="pay-btn" class="btn btn-wide" type="button">Pay {{ fee_paise | rupees }} finder's fee with Razorpay</button>
+        <p id="pay-status" class="muted" role="status" style="margin-top:10px"></p>
+    </div>
+    {% elif not upi %}
+    <div class="panel w4">
+        <h2>Finder's fee checkout</h2>
+        <p class="note">Online Razorpay checkout is temporarily unavailable. Please try again shortly or contact support.</p>
+    </div>
     {% else %}
     <div class="panel w2">
-        <h2>Razorpay</h2>
-        <p class="muted">Cards, netbanking, wallets and UPI. Confirmed automatically.</p>
-        {% if razorpay_ready %}
-            {% if test_mode %}<p class="note">Test mode: pick Netbanking, then Success. No real money moves.</p>{% endif %}
-            <button id="pay-btn" class="btn btn-wide" type="button">Pay {{ task.budget_paise | rupees }} with Razorpay</button>
-            <p id="pay-status" class="muted" role="status" style="margin-top:10px"></p>
-        {% else %}
-            <p class="note">Not set up yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your .env file and restart the server.</p>
-        {% endif %}
+        <h2>Razorpay (finder's fee)</h2>
+        <p class="note">Online Razorpay checkout is temporarily unavailable. Please try again shortly or contact support.</p>
     </div>
+    {% endif %}
+    {% if upi %}
     <div class="panel w2">
-        <h2>UPI QR</h2>
-        {% if upi %}
-            <p class="muted">1. Scan and pay {{ task.budget_paise | rupees }}. This is real money.</p>
-            <div class="qr" role="img" aria-label="UPI QR code">{{ upi.qr | safe }}</div>
-            <p class="muted">Paying {{ upi.name }} ({{ upi.id }}). <a href="{{ upi.link }}">Open UPI app</a> on a phone.</p>
-            <form method="post" action="/tasks/{{ task.id }}/upi-payment">
-                {{ csrf() }}
-                <label>2. Enter the 12-digit UTR<input name="utr" inputmode="numeric" pattern="[0-9 ]{12,15}" maxlength="15" required></label>
-                <button class="btn btn-wide" type="submit">Send for confirmation</button>
-            </form>
-        {% else %}
-            <p class="note">Not set up yet. Add UPI_ID to your .env file and restart the server.</p>
-        {% endif %}
+        <h2>UPI QR (finder's fee only)</h2>
+        <p class="muted">1. Scan and pay <strong>{{ fee_paise | rupees }}</strong> (finder's fee only — do not send the task budget here). This is real money.</p>
+        <div class="qr" role="img" aria-label="UPI QR code for finder's fee">{{ upi.qr | safe }}</div>
+        <p class="muted">Paying {{ upi.name }} ({{ upi.id }}). <a href="{{ upi.link }}">Open UPI app</a> on a phone.</p>
+        <form method="post" action="/tasks/{{ task.id }}/upi-payment">
+            {{ csrf() }}
+            <label>2. Enter the 12-digit UTR<input name="utr" inputmode="numeric" pattern="[0-9 ]{12,15}" maxlength="15" required></label>
+            <button class="btn btn-wide" type="submit">Send finder's fee for confirmation</button>
+        </form>
     </div>
+    {% endif %}
     {% endif %}
 </div>
 {% endblock %}
 {% block script %}
-{% if razorpay_ready and not paid and not upi_waiting %}
+{% if razorpay_ready and not unlocked and not upi_waiting %}
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 (function () {
@@ -55,19 +105,29 @@
         if (!window.Razorpay) return fail("Razorpay did not load. Check your internet and refresh.");
         button.disabled = true;
         status.textContent = "Creating your order...";
-        var res = await fetch("/tasks/{{ task.id }}/create-payment-order", { method: "POST", headers: headers });
-        var data = await res.json().catch(function () { return {}; });
+        var res, data;
+        try {
+            res = await fetch("/tasks/{{ task.id }}/create-payment-order", { method: "POST", headers: headers });
+            data = await res.json().catch(function () { return {}; });
+        } catch (err) {
+            return fail("Network error while starting payment. Please try again.");
+        }
         if (!res.ok) return fail(data.detail || "Could not start the payment.");
         var checkout = new Razorpay({
             key: data.key_id, amount: data.amount, currency: data.currency, order_id: data.order_id,
-            name: "Yuvora", description: {{ task.title | tojson }},
+            name: "Yuvora", description: {{ ("Finder's fee: " ~ task.title) | tojson }},
             prefill: { name: data.name, email: data.email },
             modal: { ondismiss: function () { fail("Payment window closed. Nothing was charged."); } },
             handler: async function (reply) {
                 status.textContent = "Checking the payment...";
                 var form = new FormData();
                 Object.keys(reply).forEach(function (k) { form.append(k, reply[k]); });
-                var check = await fetch("/payments/verify", { method: "POST", headers: headers, body: form });
+                var check;
+                try {
+                    check = await fetch("/payments/verify", { method: "POST", headers: headers, body: form });
+                } catch (err) {
+                    return fail("Network error while verifying payment. Note this ID: " + reply.razorpay_payment_id);
+                }
                 if (check.ok) location.href = "/tasks/{{ task.id }}/view?done=paid";
                 else fail("We could not confirm the payment. Note this ID: " + reply.razorpay_payment_id);
             }

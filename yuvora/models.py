@@ -4,6 +4,7 @@ from database import Base
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -38,6 +39,14 @@ class StudentProfile(Base):
     skills_text: Mapped[str] = mapped_column(Text, default="")
     portfolio_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     id_proof_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    preferred_payment_method: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    payment_handle: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    pincode: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    location_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    location_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     verification_status: Mapped[str] = mapped_column(String(20), default="pending")
     verified_by_admin_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -54,6 +63,10 @@ class BusinessProfile(Base):
     gst_or_reg_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     contact_phone: Mapped[str] = mapped_column(String(25))
     website_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    location_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    location_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     verification_status: Mapped[str] = mapped_column(String(20), default="pending")
 
 class AdminProfile(Base):
@@ -81,6 +94,13 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String(20), default="open")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     max_assignees: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    match_unlocked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    unlocked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    location_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    radius_km: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 class Application(Base):
     __tablename__ = "applications"
@@ -111,9 +131,24 @@ class Payment(Base):
     payer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     amount_paise: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(8), default="INR")
+    payment_type: Mapped[str] = mapped_column(String(20), default="finder_fee", nullable=False)  # finder_fee | legacy
+    task_budget_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fee_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     razorpay_order_id: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     razorpay_payment_id: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="created")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+class TaskOTP(Base):
+    __tablename__ = "task_otps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    otp_hash: Mapped[str] = mapped_column(String(255))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 class Notification(Base):

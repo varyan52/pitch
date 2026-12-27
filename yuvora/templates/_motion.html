@@ -1,4 +1,5 @@
-{% if not current_user or current_user.role != "business" %}<a class="surprise" href="/surprise" title="Open a random task">🎲 <span>Surprise me</span></a>{% endif %}
+{% if current_user is defined and current_user is not none and current_user.role == "student" %}
+<a class="surprise" href="/surprise" title="Open a random task">🎲 <span>Surprise me</span></a>
 <button class="rocket" type="button" id="rocket" aria-label="Back to top" hidden>🚀</button>
 <style>
     .nav { position: sticky; top: 0; z-index: 40; backdrop-filter: blur(12px); background: color-mix(in srgb, var(--paper) 75%, transparent); }
@@ -77,15 +78,19 @@
 (function () {
     var root = document.documentElement, on = root.dataset.motion === "on";
     var button = document.getElementById("motion"), rocket = document.getElementById("rocket");
-    button.textContent = on ? "✨ Full motion" : "🌊 Calm motion";
-    button.title = on ? "Switch to calm motion" : "Switch to full motion";
-    button.setAttribute("aria-pressed", on);
-    button.onclick = function () {
-        try { localStorage.setItem("motion", on ? "off" : "on"); } catch (e) {}
-        location.reload();
-    };
-    addEventListener("scroll", function () { rocket.hidden = scrollY < 400; }, { passive: true });
-    rocket.onclick = function () { scrollTo({ top: 0, behavior: on ? "smooth" : "auto" }); };
+    if (button) {
+        button.textContent = on ? "✨ Full motion" : "🌊 Calm motion";
+        button.title = on ? "Switch to calm motion" : "Switch to full motion";
+        button.setAttribute("aria-pressed", on);
+        button.onclick = function () {
+            try { localStorage.setItem("motion", on ? "off" : "on"); } catch (e) {}
+            location.reload();
+        };
+    }
+    if (rocket) {
+        addEventListener("scroll", function () { rocket.hidden = scrollY < 400; }, { passive: true });
+        rocket.onclick = function () { scrollTo({ top: 0, behavior: on ? "smooth" : "auto" }); };
+    }
     var mouse = { x: -999, y: -999 };
     if (!root.dataset.still) {
     // A ring that chases the mouse and grows over things you can click
@@ -105,7 +110,7 @@
 
     // Typewriter line on the home page
     var typed = document.getElementById("typed");
-    if (typed) {
+    if (typed && typed.dataset.words) {
         var words = typed.dataset.words.split("|"), w = 0, n = words[0].length, back = true;
         (function type() {
             n += back ? -1 : 1;
@@ -149,45 +154,47 @@
     function pick() { return colours[Math.floor(Math.random() * colours.length)]; }
 
     // Drifting shapes behind the page. They run away from the mouse.
-    var sky = document.createElement("canvas"), pen = sky.getContext("2d"), shapes = [];
-    sky.id = "sky"; sky.setAttribute("aria-hidden", "true"); document.body.appendChild(sky);
-    document.body.style.backgroundColor = "transparent";
-    root.style.background = "var(--paper)";
-    function size() { sky.width = innerWidth; sky.height = innerHeight; }
-    size(); addEventListener("resize", size);
-    function shape(x, y, burst) {
-        return { x: x, y: y, vx: (Math.random() - .5) * (burst ? 9 : .7), vy: (Math.random() - .5) * (burst ? 9 : .7),
-                 r: 5 + Math.random() * (burst ? 6 : 11), a: Math.random() * 6, spin: (Math.random() - .5) * .04,
-                 kind: Math.floor(Math.random() * 4), c: pick(), life: burst ? 60 : Infinity };
-    }
-    for (var i = 0; i < (innerWidth < 600 ? 18 : 46); i++) shapes.push(shape(Math.random() * innerWidth, Math.random() * innerHeight));
-    function draw(s) {
-        pen.save(); pen.translate(s.x, s.y); pen.rotate(s.a);
-        pen.globalAlpha = s.life === Infinity ? .5 : Math.max(s.life / 60, 0);
-        pen.strokeStyle = pen.fillStyle = s.c; pen.lineWidth = 2.5; pen.beginPath();
-        if (s.kind === 0) { pen.arc(0, 0, s.r, 0, 7); pen.stroke(); }
-        else if (s.kind === 1) { pen.strokeRect(-s.r, -s.r, s.r * 2, s.r * 2); }
-        else if (s.kind === 2) { pen.moveTo(0, -s.r); pen.lineTo(s.r, s.r); pen.lineTo(-s.r, s.r); pen.closePath(); pen.stroke(); }
-        else { pen.font = s.r * 2.4 + "px sans-serif"; pen.fillText("✦", -s.r, s.r); }
-        pen.restore();
-    }
-    (function tick() {
-        pen.clearRect(0, 0, sky.width, sky.height);
-        shapes = shapes.filter(function (s) { return s.life > 0; });
-        shapes.forEach(function (s) {
-            var dx = s.x - mouse.x, dy = s.y - mouse.y, d = Math.hypot(dx, dy);
-            if (d < 130 && d > 0) { s.x += dx / d * (130 - d) * .06; s.y += dy / d * (130 - d) * .06; }
-            s.x += s.vx; s.y += s.vy; s.a += s.spin; s.life--;
-            if (s.life === Infinity) { s.x = (s.x + sky.width) % sky.width; s.y = (s.y + sky.height) % sky.height; }
-            draw(s);
+    var sky = document.createElement("canvas"), pen = sky.getContext && sky.getContext("2d"), shapes = [];
+    if (pen) {
+        sky.id = "sky"; sky.setAttribute("aria-hidden", "true"); document.body.appendChild(sky);
+        document.body.style.backgroundColor = "transparent";
+        root.style.background = "var(--paper)";
+        function size() { sky.width = innerWidth; sky.height = innerHeight; }
+        size(); addEventListener("resize", size);
+        function shape(x, y, burst) {
+            return { x: x, y: y, vx: (Math.random() - .5) * (burst ? 9 : .7), vy: (Math.random() - .5) * (burst ? 9 : .7),
+                     r: 5 + Math.random() * (burst ? 6 : 11), a: Math.random() * 6, spin: (Math.random() - .5) * .04,
+                     kind: Math.floor(Math.random() * 4), c: pick(), life: burst ? 60 : Infinity };
+        }
+        for (var i = 0; i < (innerWidth < 600 ? 18 : 46); i++) shapes.push(shape(Math.random() * innerWidth, Math.random() * innerHeight));
+        function draw(s) {
+            pen.save(); pen.translate(s.x, s.y); pen.rotate(s.a);
+            pen.globalAlpha = s.life === Infinity ? .5 : Math.max(s.life / 60, 0);
+            pen.strokeStyle = pen.fillStyle = s.c; pen.lineWidth = 2.5; pen.beginPath();
+            if (s.kind === 0) { pen.arc(0, 0, s.r, 0, 7); pen.stroke(); }
+            else if (s.kind === 1) { pen.strokeRect(-s.r, -s.r, s.r * 2, s.r * 2); }
+            else if (s.kind === 2) { pen.moveTo(0, -s.r); pen.lineTo(s.r, s.r); pen.lineTo(-s.r, s.r); pen.closePath(); pen.stroke(); }
+            else { pen.font = s.r * 2.4 + "px sans-serif"; pen.fillText("✦", -s.r, s.r); }
+            pen.restore();
+        }
+        (function tick() {
+            pen.clearRect(0, 0, sky.width, sky.height);
+            shapes = shapes.filter(function (s) { return s.life > 0; });
+            shapes.forEach(function (s) {
+                var dx = s.x - mouse.x, dy = s.y - mouse.y, d = Math.hypot(dx, dy);
+                if (d < 130 && d > 0) { s.x += dx / d * (130 - d) * .06; s.y += dy / d * (130 - d) * .06; }
+                s.x += s.vx; s.y += s.vy; s.a += s.spin; s.life--;
+                if (s.life === Infinity) { s.x = (s.x + sky.width) % sky.width; s.y = (s.y + sky.height) % sky.height; }
+                draw(s);
+            });
+            requestAnimationFrame(tick);
+        })();
+        // Every click throws a little burst
+        addEventListener("pointerdown", function (e) {
+            if (e.target.closest("input, textarea, select")) return;
+            for (var i = 0; i < 12; i++) shapes.push(shape(e.clientX, e.clientY, true));
         });
-        requestAnimationFrame(tick);
-    })();
-    // Every click throws a little burst
-    addEventListener("pointerdown", function (e) {
-        if (e.target.closest("input, textarea, select")) return;
-        for (var i = 0; i < 12; i++) shapes.push(shape(e.clientX, e.clientY, true));
-    });
+    }
 
     // Skill bubbles you can drag and throw
     var yard = document.getElementById("playground");
@@ -293,7 +300,7 @@
         move.onfinish = function () { el.remove(); };
         el.addEventListener("pointerdown", function () {
             move.pause(); el.textContent = "💥";
-            score.hidden = false; score.textContent = "Popped: " + (++popped);
+            if (score) { score.hidden = false; score.textContent = "Popped: " + (++popped); }
             setTimeout(function () { el.remove(); }, 250);
         });
     }
@@ -327,11 +334,14 @@
     }, 1600);
 
     // Big outlined words sliding past, above the footer
-    var words = document.createElement("div"), line = "EARN ✦ LEARN ✦ CREATE ✦ HUSTLE ✦ ";
-    words.className = "words"; words.setAttribute("aria-hidden", "true");
-    words.innerHTML = "<div></div><div></div>";
-    [].forEach.call(words.children, function (d) { d.textContent = line + line; });
-    document.querySelector("footer").before(words);
+    var footer = document.querySelector("footer");
+    if (footer) {
+        var words = document.createElement("div"), line = "EARN ✦ LEARN ✦ CREATE ✦ HUSTLE ✦ ";
+        words.className = "words"; words.setAttribute("aria-hidden", "true");
+        words.innerHTML = "<div></div><div></div>";
+        [].forEach.call(words.children, function (d) { d.textContent = line + line; });
+        footer.before(words);
+    }
 
     // Headline letters do a wave, and a coin spins beside it
     var h = document.querySelector(".tile.star h1, .tile.star h2");
@@ -345,20 +355,26 @@
             });
             h.append(w, " ");
         });
-        var coin = document.createElement("span");
-        coin.className = "coin"; coin.textContent = "₹"; coin.setAttribute("aria-hidden", "true");
-        h.closest(".tile").appendChild(coin);
+        var starTile = h.closest(".tile");
+        if (starTile) {
+            var coin = document.createElement("span");
+            coin.className = "coin"; coin.textContent = "₹"; coin.setAttribute("aria-hidden", "true");
+            starTile.appendChild(coin);
+        }
     }
 
     // Party mode: emoji rain and dancing cards
     var party = document.getElementById("party"), rain = null;
-    party.hidden = false;
-    party.setAttribute("aria-pressed", "false");
-    party.onclick = function () {
-        if (rain) { clearInterval(rain); rain = null; } else { rain = setInterval(function () { floaty(true); floaty(true); }, 160); }
-        document.body.classList.toggle("partying", !!rain);
-        party.setAttribute("aria-pressed", !!rain);
-        party.innerHTML = rain ? "✋ <span>Stop the party</span>" : "🎉 <span>Party mode</span>";
-    };
+    if (party) {
+        party.hidden = false;
+        party.setAttribute("aria-pressed", "false");
+        party.onclick = function () {
+            if (rain) { clearInterval(rain); rain = null; } else { rain = setInterval(function () { floaty(true); floaty(true); }, 160); }
+            document.body.classList.toggle("partying", !!rain);
+            party.setAttribute("aria-pressed", !!rain);
+            party.innerHTML = rain ? "✋ <span>Stop the party</span>" : "🎉 <span>Party mode</span>";
+        };
+    }
 })();
 </script>
+{% endif %}

@@ -6,12 +6,57 @@ import jwt
 from pwdlib import PasswordHash
 from pwdlib.exceptions import UnknownHashError
 
-SECRET_KEY = os.getenv("TASKORA_SECRET_KEY", "dev-change-me-in-production-taskora-secret")
+_DEV_SECRET = "dev-change-me-in-production-yuvora-secret"
+_LEGACY_DEV_SECRET = "dev-change-me-in-production-taskora-secret"
+_db_env = os.getenv("DATABASE_URL", "").strip().lower()
+IS_PRODUCTION = (
+    os.getenv("ENV", "").strip().lower() == "production"
+    or bool(os.getenv("RENDER"))
+    or _db_env.startswith(("postgres://", "postgresql"))
+)
+_raw_secret = (
+    os.getenv("YUVORA_SECRET_KEY", "").strip()
+    or os.getenv("TASKORA_SECRET_KEY", "").strip()
+)
+if IS_PRODUCTION and (
+    not _raw_secret
+    or _raw_secret in (_DEV_SECRET, _LEGACY_DEV_SECRET)
+    or len(_raw_secret) < 32
+):
+    raise RuntimeError(
+        "YUVORA_SECRET_KEY must be set to a random value of at least 32 characters in production."
+    )
+SECRET_KEY = _raw_secret or _DEV_SECRET
+SECURE_COOKIES = os.getenv("COOKIE_SECURE", "1" if IS_PRODUCTION else "0").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
 ALGORITHM = "HS256"
-SESSION_COOKIE = "taskora_session"
-CSRF_COOKIE = "taskora_csrf"
+SESSION_COOKIE = "yuvora_session"
+CSRF_COOKIE = "yuvora_csrf"
 
 password_hash = PasswordHash.recommended()  # Argon2id
+
+def validate_password_strength(password: str) -> str | None:
+    if not 8 <= len(password) <= 128:
+        return "Password must be 8 to 128 characters."
+    missing = []
+    if not any("A" <= ch <= "Z" for ch in password):
+        missing.append("an uppercase letter")
+    if not any("a" <= ch <= "z" for ch in password):
+        missing.append("a lowercase letter")
+    if not any("0" <= ch <= "9" for ch in password):
+        missing.append("a number")
+    if missing:
+        if len(missing) == 1:
+            detail = missing[0]
+        elif len(missing) == 2:
+            detail = f"{missing[0]} and {missing[1]}"
+        else:
+            detail = f"{missing[0]}, {missing[1]}, and {missing[2]}"
+        return f"Password must include at least {detail}."
+    return None
 
 def hash_password(plain: str) -> str:
     return password_hash.hash(plain)

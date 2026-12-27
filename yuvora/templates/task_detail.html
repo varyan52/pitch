@@ -5,7 +5,26 @@
 {% block content %}
 <p><a href="/explore">Back to all tasks</a></p>
 {% set done = request.query_params.get("done") %}
-{% if done %}<div class="toast" role="status">{{ {"posted": "Task posted", "applied": "Application sent", "accepted": "Student accepted", "shortlisted": "Shortlisted", "rejected": "Application rejected", "submitted": "Work submitted", "approved": "Work approved", "changes": "Changes requested", "cancelled": "Task cancelled", "withdrawn": "Application withdrawn", "edited": "Task updated", "utr": "UTR sent for checking", "paid": "Payment received"}.get(done, "Done") }}</div>{% endif %}
+{% set toast_map = {
+    "posted": "Task posted",
+    "applied": "Application sent",
+    "accepted": "Student accepted",
+    "shortlisted": "Shortlisted",
+    "rejected": "Application rejected",
+    "submitted": "Work submitted",
+    "approved": "Work approved",
+    "changes": "Changes requested",
+    "cancelled": "Task cancelled",
+    "withdrawn": "Application withdrawn",
+    "edited": "Task updated",
+    "utr": "UTR sent for checking",
+    "paid": "Finder's fee paid — match unlocked!",
+    "otp_generated": "Completion OTP generated",
+    "otp_verified": "OTP verified",
+    "finalized": "OTP verified — task finalized!"
+} %}
+{% if done %}<div class="toast" role="status">{{ toast_map.get(done, "Done") }}</div>
+{% elif notice == "otp_generated" %}<div class="toast" role="status">Completion OTP generated — share on-site after paying directly</div>{% endif %}
 
 {% set d = details(task) %}
 {% if task.status != "cancelled" %}
@@ -14,21 +33,44 @@
 <div class="bento">
     <section class="tile star w2 h2 flex">
         <div>
-            <p class="muted">{{ category(task) }} · {% if current_user %}<a href="/businesses/{{ task.business_id }}">{{ business }}</a>{% else %}{{ business }}{% endif %}</p>
+            <p class="muted">{{ d.category_display if d.category_display else category(task) }} · {% if current_user %}<a href="/businesses/{{ task.business_id }}">{{ business }}</a>{% else %}{{ business }}{% endif %}</p>
             <h2>{{ task.title }}</h2>
         </div>
         <p style="white-space:pre-line;margin:0">{{ d.body }}</p>
-        <div><span class="badge {{ task.status }}">{{ STATUS[task.status] }}</span></div>
+        <div class="chips">
+            <span class="badge {{ task.status }}">{{ STATUS[task.status] }}</span>
+            {% if unlocked and not finalized %}<span class="badge unlocked">Match unlocked</span>
+            {% elif accepted and not finalized %}<span class="badge locked">Match locked</span>{% endif %}
+            {% if task_distance %}<span class="badge" style="text-transform:none">📍 {{ task_distance }}</span>{% endif %}
+            {% if task.location_label %}<span class="badge" style="text-transform:none">{{ task.location_label }}</span>{% endif %}
+        </div>
     </section>
-    <div class="tile tint-b flex"><span class="muted">Task budget</span><span class="big">{{ task.budget_paise | rupees }}</span></div>
-    <div class="tile tint-a flex"><span class="muted">Spots filled</span><span class="big">{{ accepted }} of {{ task.max_assignees }}</span></div>
+    <div class="tile tint-b flex">
+        <span class="muted">Task budget</span>
+        <span class="big">{{ task.budget_paise | rupees }}</span>
+        <span class="muted">Direct to student off-platform</span>
+    </div>
+    <div class="tile tint-d flex">
+        <span class="muted">Platform finder's fee</span>
+        <span class="big">{{ fee_paise | rupees }}</span>
+        <span class="muted">{{ fee_percent }}%, min {{ min_fee_paise | rupees }} · non-escrow</span>
+    </div>
+    <div class="tile tint-a flex">
+        <span class="muted">Spots filled</span>
+        <span class="big">{{ accepted }} of {{ task.max_assignees }}</span>
+    </div>
+    <div class="tile {{ 'tint-a' if unlocked else 'tint-c' }} flex">
+        <span class="muted">Match status</span>
+        <span class="big" style="font-size:28px">{{ "Finalized" if finalized else "Unlocked" if unlocked else "Locked" if accepted else "Open" }}</span>
+        <span class="muted">{{ "Direct contact & OTP active" if unlocked else "Fee unlocks contact details" }}</span>
+    </div>
 
-    {% if d.skills or d.deliverables or d.deadline or d.mode %}
+    {% if d.skills or d.deliverables or d.deadline or d.mode or task.location_label or task_distance %}
     <div class="panel w4">
         <div class="fields">
             {% if d.deliverables %}<div class="full"><h3>What to hand over</h3><p>{{ d.deliverables }}</p></div>{% endif %}
             {% if d.skills %}<div><h3>Skills needed</h3><div class="chips tags">{% for s in d.skills %}<span class="tag {{ 'hit' if s in my_match }}">{{ s }}</span>{% endfor %}</div>{% if my_match %}<p class="muted" style="margin-top:8px">Green skills are on your profile.</p>{% endif %}</div>{% endif %}
-            {% if d.deadline or d.mode %}<div><h3>Timing</h3><p>{% if d.deadline %}{{ d.deadline }} ({{ d.due }})<br>{% endif %}{{ d.mode }}</p></div>{% endif %}
+            {% if d.deadline or d.mode or task.location_label or task_distance %}<div><h3>Timing &amp; location</h3><p>{% if d.deadline %}{{ d.deadline }} ({{ d.due }})<br>{% endif %}{{ d.mode }}{% if task.location_label %}{% if d.mode %} · {% endif %}{{ task.location_label }}{% endif %}{% if task_distance %}<br><span>📍 {{ task_distance }}</span>{% endif %}</p></div>{% endif %}
         </div>
     </div>
     {% endif %}
@@ -36,53 +78,185 @@
     <div class="tile w2">
         {% if not current_user %}
             <h3>Want this task?</h3>
+            <p class="muted">Yuvora is non-escrow: task budgets are paid directly to students off-platform after the business unlocks the match.</p>
             <p><a class="btn" href="/login">Log in to apply</a> <a class="btn btn-light" href="/signup">Create an account</a></p>
         {% elif current_user.role == "student" %}
             {% if my_app and my_app.status == "accepted" %}
-                <h3>You are on this task</h3><p>Send your work in the box below.</p>
+                {% if not unlocked %}
+                    <h3>Match locked</h3>
+                    <p><span class="badge locked">Fee pending</span> Waiting for the business to pay the platform finder's fee and unlock this match.</p>
+                    <p class="muted">Business contact details and on-site OTP finalization will appear here once unlocked.</p>
+                {% else %}
+                    <h3>You are on this task</h3>
+                    <p><span class="badge {{ 'finalized' if finalized else 'unlocked' }}">{{ "Finalized" if finalized else "Match unlocked" }}</span></p>
+                    {% if business_contact %}
+                        <div class="note" style="margin-bottom:12px">
+                            <strong>Direct business contact</strong><br>
+                            {% if business_contact.email %}Email: <a href="mailto:{{ business_contact.email }}">{{ business_contact.email }}</a><br>{% endif %}
+                            {% if business_contact.phone %}Phone: {{ business_contact.phone }}{% if business_contact.address %}<br>{% endif %}{% endif %}
+                            {% if business_contact.address %}Address: {{ business_contact.address }}{% endif %}
+                        </div>
+                    {% endif %}
+                    <p class="muted">Receive <strong>{{ task.budget_paise | rupees }}</strong> directly off-platform (Yuvora does not hold wages). Only verify the completion OTP after you have been paid.</p>
+                    {% set my_otp = (otp_state or {}).get(current_user.id, {}) %}
+                    {% if my_otp.get("verified") %}
+                        <p><span class="badge finalized">OTP verified</span>{% if my_otp.get("verified_at") %} <span class="muted">{{ my_otp.get("verified_at").strftime("%d %b %Y, %H:%M") }} UTC</span>{% endif %}</p>
+                        <p class="muted">{{ "This task is finalized." if finalized else "Your OTP is verified. Waiting for remaining accepted students." }}</p>
+                    {% elif task.status != "cancelled" and not finalized %}
+                        <h3 style="margin-top:14px">On-site OTP verification</h3>
+                        {% if otp_error %}<p class="error" role="alert">{{ otp_error }}</p>{% endif %}
+                        <form method="post" action="/tasks/{{ task.id }}/otp/verify">
+                            {{ csrf() }}
+                            <label>Enter the 6-digit completion OTP<input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required></label>
+                            <button class="btn" type="submit" data-party>Verify OTP &amp; finalize task</button>
+                        </form>
+                        {% if my_otp.get("active") or my_otp.get("attempts") %}
+                            <p class="muted" style="margin-top:8px">Attempts used: {{ my_otp.get("attempts", 0) }} / {{ my_otp.get("max_attempts", 5) }}</p>
+                        {% endif %}
+                    {% endif %}
+                {% endif %}
             {% elif my_app %}
                 <h3>Your application</h3><p><span class="badge {{ my_app.status }}">{{ my_app.status }}</span></p><p class="muted">{{ my_app.pitch }}</p>
                 {% if my_app.status in ["applied", "shortlisted"] %}<form method="post" action="/tasks/{{ task.id }}/withdraw" onsubmit="return confirm('Withdraw your application?')">{{ csrf() }}<button class="btn btn-light btn-small" type="submit">Withdraw application</button></form>{% endif %}
             {% elif task.status == "open" %}
-                <form method="post" action="/tasks/{{ task.id }}/apply-form">
+                <form method="post" action="/tasks/{{ task.id }}/apply-form" data-moderate-form>
                     {{ csrf() }}
                     <label>Why are you a good fit?<textarea name="pitch" rows="3" required minlength="3"></textarea></label>
+                    <p class="error mod-error" role="alert" hidden></p>
                     <button class="btn" type="submit" data-party>Send application</button>
                 </form>
             {% else %}
                 <h3>Applications are closed</h3><p><a href="/explore">Find another task</a></p>
             {% endif %}
         {% elif owner %}
-            <h3>Payment</h3>
-            {% if paid %}
-                <p><span class="badge paid">Paid</span> Yuvora has received this payment.</p>
+            <h3>Match unlock &amp; finder's fee</h3>
+            {% if legacy_paid and not unlocked %}
+                <p class="note"><strong>Legacy payment on file:</strong> A previous full-budget payment record exists, but this match is not unlocked under the current finder's-fee workflow.</p>
+            {% endif %}
+            {% if finalized %}
+                <p><span class="badge finalized">Finalized</span> Match unlocked and all completion OTPs verified.</p>
+            {% elif unlocked %}
+                <p><span class="badge unlocked">Match unlocked</span> Finder's fee paid.</p>
+                <p class="note">Pay <strong>{{ task.budget_paise | rupees }}</strong> directly to the student off-platform (Yuvora does not hold wages). Share the completion OTP below on-site only after paying.</p>
             {% elif upi_waiting %}
-                <p><span class="badge review">Waiting for confirmation</span></p>
-                <p class="muted">We are checking UTR {{ upi_waiting.razorpay_payment_id }}.</p>
+                <p><span class="badge locked">Match locked</span> <span class="badge review">Waiting for confirmation</span></p>
+                <p class="muted">We are checking your {{ fee_paise | rupees }} finder's fee UPI transfer (UTR {{ upi_waiting.razorpay_payment_id }}). Contact details unlock once confirmed.</p>
             {% elif task.status in ["assigned", "submitted", "completed"] %}
-                <p class="muted">Pay with Razorpay or a UPI QR code.</p>
-                <a class="btn btn-gold" href="/tasks/{{ task.id }}/pay">Pay {{ task.budget_paise | rupees }}</a>
+                <p><span class="badge locked">Match locked</span></p>
+                <p class="muted">Pay the {{ fee_paise | rupees }} platform finder's fee ({{ fee_percent }}%) to unlock student contact details and on-site OTP finalization. The {{ task.budget_paise | rupees }} task budget is paid directly off-platform.</p>
+                <a class="btn btn-gold" href="/tasks/{{ task.id }}/pay">Pay {{ fee_paise | rupees }} finder's fee to unlock</a>
             {% else %}
-                <p class="muted">You can pay after you accept a student.</p>
+                <p class="muted">Accept a student first, then pay the {{ fee_paise | rupees }} finder's fee to unlock contact details.</p>
             {% endif %}
         {% elif manager %}
-            <h3>Admin view</h3><p class="muted">{{ "Paid" if paid else "UPI payment waiting for your check" if upi_waiting else "Not paid yet" }}</p>
+            <h3>Admin view</h3>
+            <p><span class="badge {{ 'finalized' if finalized else 'unlocked' if unlocked else 'locked' }}">{{ "Finalized" if finalized else "Match unlocked" if unlocked else "Match locked" }}</span></p>
+            <p class="muted">Finder's fee: {{ fee_paise | rupees }} ({{ fee_percent }}%) · {{ "Paid / unlocked" if unlocked else "UPI finder's fee waiting for your check" if upi_waiting else "Not paid yet" }}</p>
+            {% if legacy_paid and not unlocked %}
+                <p class="note"><strong>Legacy payment on file:</strong> An older full-budget payment record is marked paid, but this match is not yet unlocked.</p>
+            {% endif %}
         {% else %}
             <h3>Posted by another business</h3><p><a href="/post-task">Post your own task</a></p>
         {% endif %}
-        {% if manager and task.status == "open" and not accepted and not paid %}
-            <form method="post" action="/tasks/{{ task.id }}/cancel" onsubmit="return confirm('Cancel this task?')">
+        {% if manager and task.status == "open" and not accepted and not paid and not unlocked and not finalized %}
+            <form method="post" action="/tasks/{{ task.id }}/cancel" style="margin-top:12px" onsubmit="return confirm('Cancel this task?')">
                 {{ csrf() }}<button class="btn btn-light btn-small" type="submit">Cancel task</button>
             </form>
         {% endif %}
     </div>
+
+    {% if manager and unlocked and accepted_students %}
+    <div class="panel w4">
+        <h3>{{ "On-site completion OTP" if owner else "Accepted students & OTP status" }}</h3>
+        {% if owner %}
+            <p class="muted">Pay each student <strong>{{ task.budget_paise | rupees }}</strong> directly off-platform before sharing their OTP on-site. Entering the OTP marks the task finalized.</p>
+            {% if otp_error %}<p class="error" role="alert">{{ otp_error }}</p>{% endif %}
+        {% else %}
+            <p class="muted">Admin overview of unlocked match contacts and OTP verification state. Raw OTP codes are never shown here.</p>
+        {% endif %}
+        {% for a, u in accepted_students %}
+            {% set st = (otp_state or {}).get(u.id, {}) %}
+            <div class="item">
+                <div>
+                    <a href="/students/{{ u.id }}">{{ u.name }}</a>
+                    {% if unlocked and manager and student_emails and student_emails.get(u.id) %}
+                        <div class="muted">Direct contact: <a href="mailto:{{ student_emails[u.id] }}">{{ student_emails[u.id] }}</a></div>
+                    {% endif %}
+                    {% if unlocked and manager and direct_pay_map and direct_pay_map.get(u.id) %}
+                        {% set dp = direct_pay_map[u.id] %}
+                        {% if dp.upi %}
+                            <div class="muted">Direct pay (UPI): <strong>{{ dp.upi.id }}</strong> · <a href="{{ dp.upi.link }}">Open UPI app</a> ({{ task.budget_paise | rupees }})</div>
+                            <details class="upi" style="margin-top:6px">
+                                <summary><strong>Show UPI QR to pay {{ u.name }} ({{ task.budget_paise | rupees }})</strong></summary>
+                                <div style="margin-top:10px">
+                                    <div class="qr" role="img" aria-label="Student UPI QR code for {{ u.name }}">{{ dp.upi.qr | safe }}</div>
+                                    <p class="muted" style="margin:6px 0 0">Pay <strong>{{ task.budget_paise | rupees }}</strong> directly to {{ dp.upi.name }} ({{ dp.upi.id }}). <a href="{{ dp.upi.link }}">Open UPI app</a></p>
+                                </div>
+                            </details>
+                        {% elif dp.is_cash_default %}
+                            <div class="muted">Direct pay: <strong>Cash payment (default — pay directly on-site)</strong></div>
+                        {% else %}
+                            <div class="muted">Direct pay preference: <strong>{{ PAYMENT_METHODS.get(dp.method, dp.method) if dp.method else "Not specified" }}</strong>{% if dp.handle %} · {{ dp.handle }}{% endif %}</div>
+                        {% endif %}
+                    {% elif unlocked and manager and student_payment_prefs and student_payment_prefs.get(u.id) %}
+                        {% set sp = student_payment_prefs[u.id] %}
+                        <div class="muted">Direct pay preference: <strong>{{ PAYMENT_METHODS.get(sp.method, sp.method) if sp.method else "Not specified" }}</strong>{% if sp.handle %} · {{ sp.handle }}{% endif %}</div>
+                    {% endif %}
+                    <div class="muted">
+                        {% if st.get("verified") %}
+                            Verified{% if st.get("verified_at") %} on {{ st.get("verified_at").strftime("%d %b %Y, %H:%M") }} UTC{% endif %}
+                        {% elif st.get("active") %}
+                            Active OTP{% if st.get("expires_at") %} · expires {{ st.get("expires_at").strftime("%d %b, %H:%M") }} UTC{% endif %} · Attempts: {{ st.get("attempts", 0) }} / {{ st.get("max_attempts", 5) }}
+                        {% else %}
+                            No active OTP{% if st.get("attempts") %} · Attempts: {{ st.get("attempts", 0) }} / {{ st.get("max_attempts", 5) }}{% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="actions">
+                    {% if st.get("verified") %}
+                        <span class="badge finalized">OTP verified</span>
+                    {% elif owner and task.status in ["assigned", "submitted", "completed"] %}
+                        <form method="post" action="/tasks/{{ task.id }}/otp/generate">
+                            {{ csrf() }}
+                            <input type="hidden" name="student_id" value="{{ u.id }}">
+                            <button class="btn btn-small {{ 'btn-light' if st.get('active') else '' }}" type="submit">{{ "Regenerate OTP" if st.get("active") else "Generate completion OTP" }}</button>
+                        </form>
+                    {% elif st.get("active") %}
+                        <span class="badge pending">OTP active</span>
+                    {% else %}
+                        <span class="badge locked">OTP pending</span>
+                    {% endif %}
+                </div>
+                {% if owner and generated_otps and generated_otps.get(u.id) %}
+                    <div class="note" style="width:100%;margin-top:8px">
+                        <strong>Completion OTP for {{ u.name }}:</strong><br>
+                        <span class="otp-code">{{ generated_otps[u.id] }}</span>
+                        <p class="muted" style="margin:6px 0 0">Share this code on-site <strong>ONLY after</strong> paying {{ u.name }} {{ task.budget_paise | rupees }} directly off-platform.</p>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% elif manager and not owner and accepted_students %}
+    <div class="panel w4">
+        <h3>Accepted students &amp; OTP status</h3>
+        <p class="muted">Match is still locked. Student contact emails remain hidden until the finder's fee is paid.</p>
+        {% for a, u in accepted_students %}
+            {% set st = (otp_state or {}).get(u.id, {}) %}
+            <div class="item">
+                <div><a href="/students/{{ u.id }}">{{ u.name }}</a><div class="muted">{{ "Verified" if st.get("verified") else "Active OTP" if st.get("active") else "No active OTP" }} · Attempts: {{ st.get("attempts", 0) }} / {{ st.get("max_attempts", 5) }}</div></div>
+                <span class="badge {{ 'finalized' if st.get('verified') else 'pending' if st.get('active') else 'locked' }}">{{ "OTP verified" if st.get("verified") else "OTP active" if st.get("active") else "Match locked" }}</span>
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     {% if manager or my_app %}
     <div class="panel w2">
         <h3>{{ "Applicants" if manager else "My application" }} ({{ applications | length }})</h3>
         {% for a, u in applications %}
             <div class="item">
-                <div><a href="/students/{{ u.id }}">{{ u.name }}</a> <span class="badge {{ a.status }}">{{ a.status }}</span><div class="muted">{{ a.pitch }}</div>{% if manager and matches[u.id] %}<div class="chips tags" style="margin-top:6px">{% for s in matches[u.id] %}<span class="tag hit">{{ s }}</span>{% endfor %}</div>{% endif %}</div>
+                <div><a href="/students/{{ u.id }}">{{ u.name }}</a> <span class="badge {{ a.status }}">{{ a.status }}</span>{% if unlocked and manager and a.status == "accepted" and student_emails and student_emails.get(u.id) %}<div class="muted"><a href="mailto:{{ student_emails[u.id] }}">{{ student_emails[u.id] }}</a></div>{% endif %}<div class="muted">{{ a.pitch }}</div>{% if manager and matches[u.id] %}<div class="chips tags" style="margin-top:6px">{% for s in matches[u.id] %}<span class="tag hit">{{ s }}</span>{% endfor %}</div>{% endif %}</div>
                 {% if owner and task.status == "open" and a.status in ["applied", "shortlisted"] %}
                 <div class="actions">
                     {% for decision, text in [("accept", "Accept"), ("shortlist", "Shortlist"), ("reject", "Reject")] if not (decision == "shortlist" and a.status == "shortlisted") %}
@@ -95,11 +269,12 @@
     </div>
     <div class="panel w2">
         <h3>{{ "Submitted work" if manager else "My work" }} ({{ submissions | length }})</h3>
-        {% if my_app and my_app.status == "accepted" and task.status not in ["completed", "cancelled"] and not (submissions and submissions[0][0].status == "accepted") %}
-            <form method="post" action="/tasks/{{ task.id }}/submit-form">
+        {% if my_app and my_app.status == "accepted" and task.status not in ["completed", "finalized", "cancelled"] and not (submissions and submissions[0][0].status == "accepted") %}
+            <form method="post" action="/tasks/{{ task.id }}/submit-form" data-moderate-form>
                 {{ csrf() }}
                 <label>Link to your work<input name="submission_url" type="url" placeholder="https://"></label>
                 <label>Notes<textarea name="notes" rows="2"></textarea></label>
+                <p class="error mod-error" role="alert" hidden></p>
                 <button class="btn" type="submit" data-party>Submit work</button>
             </form>
         {% endif %}
@@ -109,11 +284,12 @@
                 {% if s.submission_url %}{% if s.submission_url.lower().startswith(("http://", "https://")) %}<a href="{{ s.submission_url }}" target="_blank" rel="noopener noreferrer">{{ s.submission_url }}</a>{% else %}{{ s.submission_url }}{% endif %}{% endif %}
                 <div class="muted">{{ s.notes }}</div>
                 {% if s.feedback %}<p class="note"><strong>Feedback:</strong> {{ s.feedback }}</p>{% endif %}
-                {% if owner and s.status == "draft" and task.status not in ["completed", "cancelled"] %}
-                    <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/accept" style="margin:10px 0">{{ csrf() }}<button class="btn btn-small" type="submit" data-party>Approve work</button></form>
-                    <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/request-changes">
+                {% if owner and s.status == "draft" and task.status not in ["completed", "finalized", "cancelled"] %}
+                    <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/accept" style="margin:10px 0">{{ csrf() }}<button class="btn btn-small" type="submit">Approve work</button></form>
+                    <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/request-changes" data-moderate-form>
                         {{ csrf() }}
                         <label>What should change?<textarea name="feedback" rows="2" required></textarea></label>
+                        <p class="error mod-error" role="alert" hidden></p>
                         <button class="btn btn-light btn-small" type="submit">Request changes</button>
                     </form>
                 {% endif %}
@@ -121,14 +297,15 @@
         {% else %}<p class="muted">Nothing submitted yet.</p>{% endfor %}
     </div>
     {% endif %}
-    {% if owner and task.status == "open" and not accepted and not paid %}
+    {% if owner and task.status == "open" and not accepted and not paid and not unlocked and not finalized %}
     <details class="panel w4" style="align-self:start">
         <summary><strong>Edit this task</strong></summary>
-        <form method="post" action="/tasks/{{ task.id }}/edit" style="margin-top:14px">
+        <form method="post" action="/tasks/{{ task.id }}/edit" style="margin-top:14px" data-moderate-form>
             {{ csrf() }}
             <label>Title<input name="title" required minlength="3" maxlength="160" value="{{ task.title }}"></label>
             <label>Description and details<textarea name="description" rows="7" required minlength="5">{{ task.description }}</textarea></label>
             <label>Budget in ₹<input name="budget_rupees" type="number" min="1" max="500000" step="0.01" required value="{{ task.budget_paise / 100 }}"></label>
+            <p class="error mod-error" role="alert" hidden></p>
             <button class="btn" type="submit">Save changes</button>
         </form>
     </details>
@@ -140,4 +317,73 @@
 {% endif %}
 {% endblock %}
 {% block script %}
+{% if current_user %}
+<script>
+(function () {
+    var csrf = {{ csrf_token | tojson }};
+    document.querySelectorAll("form[data-moderate-form]").forEach(function (form) {
+        var errBox = form.querySelector(".mod-error");
+        if (!errBox) return;
+        var timer = null, flagged = false, dirty = false;
+        function gatherText() {
+            return Array.prototype.slice.call(form.querySelectorAll("textarea, input[type='text'], input:not([type])"))
+                .map(function (el) { return el.value || ""; })
+                .filter(Boolean).join("\n");
+        }
+        async function check() {
+            var text = gatherText().trim();
+            dirty = false;
+            if (!text) {
+                flagged = false;
+                errBox.hidden = true;
+                errBox.textContent = "";
+                return true;
+            }
+            try {
+                var res = await fetch("/api/moderate", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+                    body: JSON.stringify({ text: text })
+                });
+                var data = await res.json().catch(function () { return {}; });
+                flagged = (data && (data.ok === false || data.flagged === true)) || res.status === 400;
+                if (flagged) {
+                    errBox.textContent = (data && (data.message || data.detail)) || "Please remove inappropriate or offensive language before submitting.";
+                    errBox.hidden = false;
+                    return false;
+                }
+                errBox.hidden = true;
+                errBox.textContent = "";
+                return true;
+            } catch (e) {
+                return true;
+            }
+        }
+        form.addEventListener("input", function () {
+            dirty = true;
+            clearTimeout(timer);
+            timer = setTimeout(check, 300);
+        });
+        form.addEventListener("blur", function () {
+            if (dirty) { clearTimeout(timer); check(); }
+        }, true);
+        form.addEventListener("submit", async function (e) {
+            if (dirty) {
+                e.preventDefault();
+                clearTimeout(timer);
+                var clean = await check();
+                if (clean) form.submit();
+                else errBox.hidden = false;
+                return;
+            }
+            if (flagged) {
+                e.preventDefault();
+                errBox.hidden = false;
+            }
+        });
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

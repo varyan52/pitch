@@ -3,21 +3,79 @@
 {% block title %}Explore tasks — Yuvora{% endblock %}
 {% block content %}
 <section class="tile star banner"><h1>Explore tasks</h1><p>Find something that fits your skills and your week.</p></section>
+{% if current_user %}
+    {% if user_loc %}
+    <div class="panel" style="margin-bottom:16px">
+        <div class="actions" style="justify-content:space-between;gap:12px">
+            <div class="actions">
+                <span class="pill on" style="cursor:default">📍 Near {{ user_loc.label }}</span>
+                <button class="btn btn-light btn-small" type="button" id="geo-gps-btn">Use my GPS</button>
+                <form method="post" action="/location/clear" style="margin:0">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="/explore">
+                    <button class="btn btn-light btn-small" type="submit">Clear</button>
+                </form>
+            </div>
+            <form method="post" action="/location/update" class="actions" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/explore">
+                <select name="place" aria-label="Choose city or campus" required style="width:auto;margin:0;padding:6px 12px;font-size:13px">
+                    <option value="">Switch city / campus…</option>
+                    {% for key, preset in (location_presets or []) %}
+                        <option value="{{ key }}">{{ preset.label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-small" type="submit">Set</button>
+            </form>
+        </div>
+        <p id="geo-status" class="muted" role="status" style="margin:8px 0 0" hidden></p>
+    </div>
+    {% else %}
+    <div class="panel" id="geo-banner" style="margin-bottom:16px">
+        <div class="actions" style="justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+            <div>
+                <h3 style="margin-bottom:4px">Find on-site tasks near you</h3>
+                <p class="muted" style="margin:0">Used only to sort nearby on-site tasks. Your exact address is never shown.</p>
+            </div>
+            <button class="btn btn-light btn-small" type="button" id="geo-dismiss-btn" aria-label="Dismiss location banner">Dismiss</button>
+        </div>
+        <div class="actions" style="gap:10px">
+            <button class="btn btn-small" type="button" id="geo-gps-btn">Use my current location</button>
+            <form method="post" action="/location/update" class="actions" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/explore">
+                <select name="place" aria-label="Choose city or campus" required style="width:auto;margin:0;padding:7px 12px;font-size:14px">
+                    <option value="">Or pick a city / campus…</option>
+                    {% for key, preset in (location_presets or []) %}
+                        <option value="{{ key }}">{{ preset.label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-light btn-small" type="submit">Set location</button>
+            </form>
+        </div>
+        <p id="geo-status" class="muted" role="status" style="margin:8px 0 0" hidden></p>
+    </div>
+    {% endif %}
+{% endif %}
 <form class="panel" method="get" action="/explore" style="margin-bottom:16px">
-    <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+    <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
         <label>Search<input name="q" value="{{ q }}" placeholder="Title, skill or business"></label>
         <label>Budget<select name="budget">
             {% for value, text in [("", "Any budget"), ("low", "Under ₹800"), ("mid", "₹800 to ₹1,500"), ("high", "Above ₹1,500")] %}<option value="{{ value }}" {% if budget == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
         </select></label>
         <label>Status<select name="status">
-            {% for value, text in [("open", "Open"), ("assigned", "In progress"), ("completed", "Completed"), ("all", "All")] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
+            {% for value, text in [("open", "Open"), ("assigned", "In progress"), ("submitted", "Submitted"), ("completed", "Completed"), ("finalized", "Finalized"), ("all", "All")] %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
         </select></label>
         <label>Work mode<select name="mode">
             <option value="">Any</option>
             {% for m in ["Remote", "On-site", "Hybrid"] %}<option {% if mode == m %}selected{% endif %}>{{ m }}</option>{% endfor %}
         </select></label>
+        <label>Radius<select name="radius">
+            {% for value, text in [("", "Any distance"), ("2", "2 km"), ("5", "5 km"), ("10", "10 km"), ("25", "25 km")] %}<option value="{{ value }}" {% if radius == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select></label>
         <label>Sort by<select name="sort">
-            <option value="new">Newest first</option>
+            <option value="new" {% if sort == "new" %}selected{% endif %}>Newest first</option>
+            <option value="near" {% if sort == "near" %}selected{% endif %}>Near me</option>
             <option value="pay" {% if sort == "pay" %}selected{% endif %}>Highest budget</option>
             <option value="due" {% if sort == "due" %}selected{% endif %}>Due soonest</option>
         </select></label>
@@ -26,7 +84,7 @@
     <button class="btn" type="submit">Apply filters</button>
     <a class="btn btn-light" href="/explore">Clear</a>
 </form>
-{% set base = "/explore?q=" ~ (q | urlencode) ~ "&budget=" ~ budget ~ "&status=" ~ status ~ "&sort=" ~ sort ~ "&mode=" ~ mode %}
+{% set base = "/explore?q=" ~ (q | urlencode) ~ "&budget=" ~ budget ~ "&status=" ~ status ~ "&sort=" ~ sort ~ "&mode=" ~ mode ~ "&radius=" ~ (radius or "") %}
 <nav class="chips" aria-label="Categories" style="margin-bottom:16px">
     <a class="pill {{ 'on' if not cat }}" href="{{ base }}">All</a>
     {% for name in categories %}<a class="pill {{ 'on' if cat == name }}" href="{{ base }}&cat={{ name | urlencode }}">{{ name }}</a>{% endfor %}
@@ -34,9 +92,92 @@
 <p class="muted">{{ tasks | length }} task{{ "" if tasks | length == 1 else "s" }} found</p>
 <div class="bento">
     {% for t in tasks %}
-        {{ task_tile(t, names, "", t.id in applied, counts) }}
+        {{ task_tile(t, names, "", t.id in applied, counts, [], (distances or {}).get(t.id, "")) }}
     {% else %}
         <div class="tile w4"><h3>No tasks match</h3><p>Try another category or <a href="/explore">clear the filters</a>.</p></div>
     {% endfor %}
 </div>
+{% endblock %}
+{% block script %}
+{% if current_user %}
+<script>
+(function () {
+    var banner = document.getElementById("geo-banner");
+    var dismiss = document.getElementById("geo-dismiss-btn");
+    if (banner) {
+        try {
+            if (localStorage.getItem("yuvora_geo_dismissed") === "1") banner.hidden = true;
+        } catch (e) {}
+    }
+    if (dismiss && banner) {
+        dismiss.addEventListener("click", function () {
+            banner.hidden = true;
+            try { localStorage.setItem("yuvora_geo_dismissed", "1"); } catch (e) {}
+        });
+    }
+    var btn = document.getElementById("geo-gps-btn");
+    var status = document.getElementById("geo-status");
+    if (!btn || !status) return;
+    function setStatus(msg) {
+        status.textContent = msg;
+        status.hidden = !msg;
+    }
+    btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.isSecureContext === false) {
+            setStatus("GPS requires HTTPS or localhost. Pick a city or campus from the dropdown instead.");
+            return;
+        }
+        if (!navigator.geolocation) {
+            setStatus("Location is not available in this browser. Pick a city or campus from the dropdown instead.");
+            return;
+        }
+        btn.disabled = true;
+        setStatus("Requesting GPS location…");
+        navigator.geolocation.getCurrentPosition(
+            async function (pos) {
+                setStatus("Saving approximate location…");
+                try {
+                    var res = await fetch("/location/update", {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "X-CSRF-Token": {{ csrf_token | tojson }}
+                        },
+                        body: JSON.stringify({
+                            lat: pos.coords.latitude,
+                            lng: pos.coords.longitude,
+                            source: "gps"
+                        })
+                    });
+                    var data = await res.json().catch(function () { return {}; });
+                    if (res.ok && !res.redirected && data && data.ok === true) {
+                        setStatus("Location saved! Updating tasks…");
+                        location.reload();
+                    } else {
+                        setStatus((data && data.detail) || "Could not save location. Try choosing a city or campus instead.");
+                        btn.disabled = false;
+                    }
+                } catch (err) {
+                    setStatus("Network error while saving location. Please try again or pick a city/campus.");
+                    btn.disabled = false;
+                }
+            },
+            function (err) {
+                var msg = "Could not read your GPS location. Pick a city or campus from the dropdown instead.";
+                if (err && err.code === 1) msg = "Location permission was denied. Allow location access or pick a city/campus from the dropdown.";
+                else if (err && err.code === 2) msg = "GPS position is currently unavailable on this device. Pick a city or campus instead.";
+                else if (err && err.code === 3) msg = "Location lookup timed out. Try again or pick a city or campus.";
+                setStatus(msg);
+                btn.disabled = false;
+            },
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+        );
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

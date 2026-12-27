@@ -1,3 +1,4 @@
+{% set student_fx = current_user is defined and current_user is not none and current_user.role == "student" %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -10,11 +11,13 @@
             try { saved = localStorage.getItem("theme"); } catch (e) {}
             var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
             document.documentElement.dataset.theme = dark ? "dark" : "light";
+            {% if student_fx %}
             var motion;
             try { motion = localStorage.getItem("motion"); } catch (e) {}
             // "still" is only for people whose computer asks for no animation and who never chose here
             if (!motion && matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.dataset.still = "yes";
-            document.documentElement.dataset.motion = motion || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on");
+            document.documentElement.dataset.motion = motion || "off";
+            {% endif %}
         })();
     </script>
     <title>{% block title %}Yuvora — Your time deserves to earn{% endblock %}</title>
@@ -38,8 +41,8 @@
         }
         * { box-sizing: border-box; }
         [hidden] { display: none !important; }
-        html { overflow-x: hidden; }
-        body { margin: 0; overflow-x: clip; font: 16px/1.55 "DM Sans", system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+        html { height: 100%; overflow-x: hidden; }
+        body { margin: 0; min-height: 100%; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; overflow-x: clip; font: 16px/1.55 "DM Sans", system-ui, sans-serif; color: var(--ink); background: var(--paper); }
         h1, h2, h3 { font-family: var(--display); line-height: 1.08; letter-spacing: -.02em; margin: 0 0 12px; text-wrap: balance; }
         h1 { font-size: clamp(30px, 4.5vw, 44px); }
         h2 { font-size: 24px; }
@@ -47,16 +50,18 @@
         p { margin: 0 0 12px; }
         a { color: var(--accent); }
         .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 20px; }
-        main.wrap { padding-top: 22px; padding-bottom: 56px; }
+        main.wrap { flex: 1 0 auto; width: 100%; padding-top: 22px; padding-bottom: 56px; }
         :focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
 
+        .nav { flex-shrink: 0; }
         .nav .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-top: 16px; padding-bottom: 8px; }
         .logo { font: 800 25px var(--display); color: var(--ink); text-decoration: none; margin-right: auto; display: flex; align-items: center; gap: 9px; }
         .logo span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--gold); color: #171533; transform: rotate(-8deg); font-size: 21px; }
-        .nav a.link { color: var(--ink); text-decoration: none; font-weight: 600; }
+        .nav a.link { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; font-weight: 600; line-height: 1.2; }
         .nav a.link:hover { color: var(--accent); }
-        .nav form { margin: 0; }
-        .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: 99px; background: var(--pink); color: #171533; font-size: 12px; }
+        .nav .who { display: inline-flex; align-items: center; text-decoration: none; }
+        .nav form { margin: 0; display: inline-flex; align-items: center; }
+        .count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 0; border-radius: 99px; background: var(--pink); color: #171533; font-size: 12px; font-weight: 700; line-height: 1; vertical-align: middle; }
         .theme { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 18px; cursor: pointer; transition: rotate .4s; }
         .theme:hover { rotate: 40deg; }
 
@@ -95,15 +100,19 @@
         .star .muted { color: #e5e3ff; }
         .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-        .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-        .pill { position: relative; overflow: hidden; padding: 6px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; }
+        .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .pill { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.25; text-decoration: none; }
         .pill:hover { border-color: var(--accent); }
         .pill.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-        .badge { display: inline-block; padding: 3px 11px; border-radius: 99px; font-size: 13px; font-weight: 700; color: #171533; background: #dcd9f2; text-transform: capitalize; }
+        .badge { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 11px; border-radius: 99px; font-size: 13px; font-weight: 700; line-height: 1.25; vertical-align: middle; color: #171533; background: #dcd9f2; text-transform: capitalize; }
         .open, .verified, .completed, .accepted, .paid { background: #8fe9c6; }
         .pending, .assigned, .applied, .shortlisted, .created, .review { background: #ffd76a; }
         .submitted, .draft { background: #cfcaff; }
         .cancelled, .rejected, .changes_requested { background: #ffc4d1; }
+        .finalized, .unlocked { background: #6ee7b7; }
+        .locked { background: #ffd76a; }
+        .otp-code { display: inline-block; max-width: 100%; margin: 8px 0; padding: 12px 22px; border-radius: 14px; border: 2px dashed var(--accent); background: var(--tint-d); color: var(--ink); font: 800 clamp(24px, 7vw, 32px)/1.1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .24em; user-select: all; }
+        :root[data-theme="dark"] .otp-code { background: #171630; border-color: var(--mint); color: var(--gold); }
         .error { background: #ffe3e9; border: 1.5px solid #b3153d; color: #8d0f30; border-radius: 12px; padding: 10px 14px; }
         .note { background: var(--tint-b); border: 1px solid var(--line); border-radius: 12px; padding: 10px 13px; }
 
@@ -114,8 +123,8 @@
 
         .auth { max-width: 440px; margin: 24px auto 0; }
         .or { text-align: center; color: var(--soft); font-size: 14px; margin: 18px 0; }
-        footer { padding: 22px 0 30px; color: var(--soft); font-size: 14px; border-top: 1px solid var(--line); }
-        footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; }
+        footer { flex-shrink: 0; padding: 22px 0 30px; color: var(--soft); font-size: 14px; border-top: 1px solid var(--line); }
+        footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; }
         .toast { position: fixed; right: 20px; bottom: 20px; z-index: 60; background: #8fe9c6; color: #171533; border-radius: 14px; padding: 14px 20px; font-weight: 700; box-shadow: var(--shadow); animation: rise .4s, leave .4s 4s forwards; }
         @keyframes leave { to { opacity: 0; visibility: hidden; } }
         @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
@@ -149,8 +158,47 @@
 
         .banner { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
         .banner p { margin: 0; }
-        .authpage .star { justify-content: center; }
+        .authpage { min-height: calc(100vh - 220px); min-height: calc(100dvh - 220px); align-items: stretch; align-content: stretch; }
+        .authpage .star { justify-content: center; gap: 14px; }
         .authpage .star h1 { padding-right: 0; }
+        .authpage > .panel { display: flex; flex-direction: column; justify-content: center; }
+        .updates-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+        .updates-head h3, .updates-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+        .note-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .note-body { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+        .note-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pink); }
+        .note-time { flex: none; white-space: nowrap; }
+        .typed { font: 700 20px var(--display); margin: 14px 0 0; min-height: 1.6em; }
+        .typed span { color: #ffd65a; }
+        .emoji { font-size: 34px; display: inline-block; align-self: flex-start; }
+
+        /* Live password strength meter */
+        .pw-meter { margin: -6px 0 14px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); font-size: 13px; }
+        .pw-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 600; color: var(--soft); }
+        .pw-label { font-weight: 700; }
+        .pw-label.weak { color: var(--pink); }
+        .pw-label.fair { color: color-mix(in srgb, var(--gold) 80%, var(--ink)); }
+        .pw-label.good { color: var(--accent); }
+        .pw-label.strong { color: color-mix(in srgb, var(--mint) 82%, var(--ink)); }
+        :root[data-theme="dark"] .pw-label.fair { color: var(--gold); }
+        :root[data-theme="dark"] .pw-label.strong { color: var(--mint); }
+        .pw-track { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin-bottom: 8px; }
+        .pw-fill { display: block; height: 100%; width: 0; border-radius: 99px; transition: width .2s ease, background-color .2s ease; }
+        .pw-fill.weak { width: 25%; background: var(--pink); }
+        .pw-fill.fair { width: 50%; background: var(--gold); }
+        .pw-fill.good { width: 75%; background: var(--accent); }
+        .pw-fill.strong { width: 100%; background: var(--mint); }
+        .pw-rules { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+        .pw-rules li { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 12.5px; line-height: 1.3; }
+        .pw-rules li .pw-mark { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; border-radius: 50%; border: 1.5px solid var(--line); font-size: 10px; font-weight: 800; color: var(--soft); }
+        .pw-rules li.met { color: color-mix(in srgb, var(--mint) 78%, var(--ink)); font-weight: 600; }
+        :root[data-theme="dark"] .pw-rules li.met { color: var(--mint); }
+        .pw-rules li.met .pw-mark { background: var(--mint); border-color: var(--mint); color: #171533; }
+        .pw-rules li.bonus { grid-column: 1 / -1; }
+        .pw-match { margin: -8px 0 14px; font-size: 13px; font-weight: 600; min-height: 1.3em; }
+        .pw-match.ok { color: color-mix(in srgb, var(--mint) 80%, var(--ink)); }
+        :root[data-theme="dark"] .pw-match.ok { color: var(--mint); }
+        .pw-match.bad { color: var(--pink); }
 
         /* Neon dark */
         :root[data-theme="dark"] body { background: radial-gradient(#ffffff12 1px, transparent 1px) 0 0 / 26px 26px, var(--paper); }
@@ -166,7 +214,8 @@
         :root[data-theme="dark"] a.tile, :root[data-theme="dark"] a.link, :root[data-theme="dark"] .logo, :root[data-theme="dark"] a.pill:not(.on) { color: var(--ink); }
         :root[data-theme="dark"] .note { background: #1a1830; }
 
-        /* Effects */
+        {% if student_fx %}
+        /* Effects (logged-in students only) */
         .progress { position: fixed; top: 0; left: 0; z-index: 50; height: 4px; width: 100%; background: linear-gradient(90deg, var(--gold), var(--pink), var(--mint)); transform-origin: left; transform: scaleX(0); }
         .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .2; pointer-events: none; transform: scale(0); animation: ripple .6s ease-out forwards; }
         @keyframes ripple { to { transform: scale(1); opacity: 0; } }
@@ -177,31 +226,33 @@
         .tile::after, .panel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(240px circle at var(--x, 50%) var(--y, 50%), #8f86ff1f, transparent 70%); }
         .tile:hover::after, .panel:hover::after { opacity: 1; }
         @view-transition { navigation: auto; }
+        {% endif %}
 
-        @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .w4 { grid-column: 1 / -1; } }
-        @media (max-width: 560px) { .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .w2, .w4 { grid-column: auto; } .h2 { grid-row: auto; } .fields { grid-template-columns: 1fr; } }
+        @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .w4 { grid-column: 1 / -1; } .authpage { min-height: 0; align-content: start; } }
+        @media (max-width: 560px) { .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .w2, .w4 { grid-column: auto; } .h2 { grid-row: auto; } .fields, .pw-rules { grid-template-columns: 1fr; } .authpage { min-height: 0; } }
         :root[data-still] *, :root[data-still] *::before, :root[data-still] *::after { transition: none !important; animation: none !important; }
     </style>
     {% block style %}{% endblock %}
 </head>
 <body>
-    <div class="progress" aria-hidden="true"></div>
+    {% if student_fx %}<div class="progress" aria-hidden="true"></div>{% endif %}
     <header class="nav">
         <div class="wrap">
             <a class="logo" href="/"><span>Y</span>Yuvora</a>
             {% if not current_user or current_user.role != "business" %}<a class="link" href="/explore">Explore</a>{% endif %}
             {% if current_user and current_user.role == "business" %}<a class="link" href="/post-task">Post a task</a>{% endif %}
+            <a class="link" href="/leaderboard">Leaderboard</a>
             {% if current_user %}
                 <a class="link" href="/talent">{{ "Students" if current_user.role == "business" else "Talent" }}</a>
                 <a class="link" href="/payments">Payments</a>
                 <a class="link" href="/dashboard">Dashboard{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
             {% endif %}
             <a class="link" href="/about">About</a>
-            <button class="btn btn-light btn-small" type="button" id="motion"></button>
+            {% if student_fx %}<button class="btn btn-light btn-small" type="button" id="motion"></button>{% endif %}
             <button class="theme" type="button" id="theme" aria-label="Switch light or dark mode"></button>
             {% if current_user %}
                 <a class="who" href="/me" title="{{ current_user.name }}: my profile" aria-label="My profile"><span class="avatar">{{ current_user.name[:1] | upper }}</span></a>
-                <form method="post" action="/logout"><button class="btn btn-light btn-small" type="submit">Log out</button></form>
+                <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-light btn-small" type="submit">Log out</button></form>
             {% else %}
                 <a class="link" href="/login">Log in</a>
                 <a class="btn btn-small" href="/signup">Sign up</a>
@@ -212,39 +263,49 @@
     <footer>
         <div class="wrap">
             <span>Yuvora: flexible paid tasks for students, quick help for businesses.</span>
-            <span>{% if not current_user or current_user.role != "business" %}<a href="/explore">Explore tasks</a>{% else %}<a href="/talent">Find students</a>{% endif %} &nbsp; <a href="/about">How it works</a> &nbsp; <a href="/faq">Questions</a>{% if current_user %} &nbsp; <a href="/account">Account</a>{% endif %}</span>
+            <span>{% if not current_user or current_user.role != "business" %}<a href="/explore">Explore tasks</a>{% else %}<a href="/talent">Find students</a>{% endif %} &nbsp; <a href="/leaderboard">Leaderboard</a> &nbsp; <a href="/about">How it works</a> &nbsp; <a href="/faq">Questions</a>{% if current_user %} &nbsp; <a href="/account">Account</a>{% endif %}</span>
         </div>
     </footer>
 <script>
 (function () {
     var root = document.documentElement, toggle = document.getElementById("theme");
+    {% if student_fx %}
     var calm = root.dataset.still === "yes";
+    {% endif %}
 
-    // Light / dark button: the new theme spreads out in a circle from the button
-    function icon() { toggle.textContent = root.dataset.theme === "dark" ? "\u2600" : "\u263E"; }
-    icon();
-    toggle.addEventListener("click", function () {
-        function swap() {
-            root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-            try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
-            icon();
-        }
-        if (calm || !document.startViewTransition) return swap();
-        var box = toggle.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-        document.startViewTransition(swap).ready.then(function () {
-            root.animate({ clipPath: ["circle(0 at " + x + "px " + y + "px)", "circle(150% at " + x + "px " + y + "px)"] },
-                         { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" });
+    // Light / dark button
+    if (toggle) {
+        function icon() { toggle.textContent = root.dataset.theme === "dark" ? "\u2600" : "\u263E"; }
+        icon();
+        toggle.addEventListener("click", function () {
+            function swap() {
+                root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+                try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+                icon();
+            }
+            {% if student_fx %}
+            if (calm || !document.startViewTransition) return swap();
+            var box = toggle.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+            document.startViewTransition(swap).ready.then(function () {
+                root.animate({ clipPath: ["circle(0 at " + x + "px " + y + "px)", "circle(150% at " + x + "px " + y + "px)"] },
+                             { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" });
+            });
+            {% else %}
+            swap();
+            {% endif %}
         });
-    });
-
+    }
+    {% if student_fx %}
     if (calm) return;
 
     // Rainbow bar showing how far you have scrolled
     var bar = document.querySelector(".progress");
-    addEventListener("scroll", function () {
-        var room = root.scrollHeight - innerHeight;
-        bar.style.transform = "scaleX(" + (room > 0 ? scrollY / room : 0) + ")";
-    }, { passive: true });
+    if (bar) {
+        addEventListener("scroll", function () {
+            var room = root.scrollHeight - innerHeight;
+            bar.style.transform = "scaleX(" + (room > 0 ? scrollY / room : 0) + ")";
+        }, { passive: true });
+    }
 
     // Sparkles follow the mouse over the top bar and the hero
     var last = 0;
@@ -332,9 +393,10 @@
                .onfinish = function () { this.effect.target.remove(); };
         }
     });
+    {% endif %}
 })();
 </script>
 {% block script %}{% endblock %}
-{% include "_motion.html" %}
+{% if student_fx %}{% include "_motion.html" %}{% endif %}
 </body>
 </html>

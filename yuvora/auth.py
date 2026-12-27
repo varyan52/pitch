@@ -3,28 +3,43 @@
 import os
 import re
 import secrets
+import warnings
 
-from authlib.integrations.starlette_client import OAuth, OAuthError
-from database import get_db
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from models import GoogleIdentity, User
-from security import (
+try:
+    from authlib.deprecate import AuthlibDeprecationWarning
+except ImportError:
+    AuthlibDeprecationWarning = DeprecationWarning
+
+warnings.filterwarnings(
+    "ignore",
+    message=r".*httpx module is deprecated.*",
+    category=AuthlibDeprecationWarning,
+    module=r"authlib\.integrations\.httpx_client",
+)
+
+from authlib.integrations.starlette_client import OAuth, OAuthError  # noqa: E402
+from database import get_db  # noqa: E402
+from fastapi import APIRouter, Depends, Form, HTTPException, Request  # noqa: E402
+from fastapi.responses import HTMLResponse, RedirectResponse  # noqa: E402
+from models import GoogleIdentity, User  # noqa: E402
+from security import (  # noqa: E402
+    SECURE_COOKIES,
     SESSION_COOKIE,
     create_session_token,
     hash_password,
+    validate_password_strength,
     verify_password,
 )
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
-from web import check_csrf, go
-from web import page as render
+from sqlalchemy import select  # noqa: E402
+from sqlalchemy.exc import IntegrityError  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+from web import check_csrf, go  # noqa: E402
+from web import page as render  # noqa: E402
 
 router = APIRouter()
 
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
 GOOGLE_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
 
 # "admin" is deliberately missing: nobody can sign themselves up as an admin.
@@ -53,6 +68,7 @@ def start_session(user: User) -> RedirectResponse:
         create_session_token(user.id, user.role),
         httponly=True,
         samesite="lax",
+        secure=SECURE_COOKIES,
     )
     return resp
 
@@ -89,8 +105,8 @@ def signup_submit(
         return fail("Name must be 2 to 120 characters.")
     if len(email) > 255 or not EMAIL_RE.match(email):
         return fail("Enter a valid email address.")
-    if not 8 <= len(password) <= 128:
-        return fail("Password must be 8 to 128 characters.")
+    if password_error := validate_password_strength(password):
+        return fail(password_error)
     if password != confirm_password:
         return fail("The two passwords do not match.")
 
@@ -130,13 +146,18 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
     info = token.get("userinfo") or {}
     sub = info.get("sub")
     email = (info.get("email") or "").strip().lower()
-    if not sub or not email or not info.get("email_verified"):
+    email_verified = info.get("email_verified")
+    if not sub or not email or not (email_verified is True or str(email_verified).lower() == "true"):
         return page(request, "login.html", 400, error="Google did not confirm your email address.")
 
     # 1. This Google account has logged in here before.
     identity = db.get(GoogleIdentity, sub)
     if identity:
-        return start_session(db.get(User, identity.user_id))
+        linked_user = db.get(User, identity.user_id)
+        if linked_user:
+            return start_session(linked_user)
+        db.delete(identity)
+        db.commit()
 
     # 2. New Google account: remember it (in a signed cookie) and ask one more thing.
     name = (info.get("name") or email.split("@")[0]).strip()[:120]
@@ -206,7 +227,7 @@ def google_finish_submit(
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, db: Session = Depends(get_db)):
     known = [("Student", "ananya@sample.yuvora.test"), ("Business", "freshbasket@sample.yuvora.test"),
-             ("Admin", "admin@taskora.local")]
+             ("Admin", "admin@yuvora.local")]
     there = set(db.scalars(select(User.email).where(User.email.in_([e for _, e in known]))))
     return page(request, "login.html", demos=[(r, e) for r, e in known if e in there])
 
@@ -227,7 +248,8 @@ def login_submit(
 
 
 @router.post("/logout")
-def logout():
+def logout(request: Request, csrf_token: str = Form("")):
+    check_csrf(request, csrf_token)
     resp = go("/login")
-    resp.delete_cookie(SESSION_COOKIE)
+    resp.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax", secure=SECURE_COOKIES)
     return resp

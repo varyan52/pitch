@@ -2,17 +2,18 @@
 
 import secrets
 from datetime import date
+from pathlib import Path
 
 from database import get_db
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from models import Notification, User
-from security import CSRF_COOKIE, SESSION_COOKIE, new_csrf_token, read_session_token
+from security import CSRF_COOKIE, SECURE_COOKIES, SESSION_COOKIE, new_csrf_token, read_session_token
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
 CATEGORIES = {
     "Data Entry": ("data entry", "excel", "sheet", "rows", "cleanup", "clean up"),
     "Research": ("research", "survey", "audit", "compare"),
@@ -25,17 +26,34 @@ CATEGORIES = {
     "AI Assistance": ("prompt", "chatbot"),
     "Business Operations": ("operations", "vendor", "follow-up"),
 }
+CATEGORY_LIST = list(CATEGORIES) + ["Other"]
 
 
 def rupees(paise: int) -> str:
     return f"₹{paise // 100:,}" if paise % 100 == 0 else f"₹{paise / 100:,.2f}"
 
 
+def _parse_category_line(description: str) -> tuple[str | None, str]:
+    """Return (explicit_category, custom_category) parsed from a 'Category: ...' line."""
+    for line in description.splitlines():
+        if line.startswith("Category: "):
+            raw = line[10:].strip()
+            if raw in CATEGORIES:
+                return raw, ""
+            if raw == "Other":
+                return "Other", ""
+            for sep in (" — ", " - ", "—", "-"):
+                prefix = f"Other{sep}"
+                if raw.startswith(prefix):
+                    return "Other", raw[len(prefix):].strip()[:40]
+    return None, ""
+
+
 def category(task) -> str:
     """Read the category typed into the description, or guess it from keywords."""
-    for line in task.description.splitlines():
-        if line.startswith("Category: ") and line[10:] in CATEGORIES:
-            return line[10:]
+    explicit, _ = _parse_category_line(task.description)
+    if explicit is not None:
+        return explicit
     title, text = task.title.lower(), task.description.lower()
     for source in (title, text):
         for name, words in CATEGORIES.items():
@@ -46,10 +64,18 @@ def category(task) -> str:
 
 templates.env.filters["rupees"] = rupees
 templates.env.globals["category"] = category
+templates.env.globals["CATEGORY_LIST"] = CATEGORY_LIST
 templates.env.globals["STATUS"] = {
     "open": "Open", "assigned": "In progress", "submitted": "In review",
-    "completed": "Completed", "cancelled": "Cancelled",
+    "completed": "Completed", "finalized": "Finalized", "cancelled": "Cancelled",
 }
+PAYMENT_METHODS = {
+    "upi": "UPI",
+    "bank_transfer": "Bank transfer (NEFT / IMPS)",
+    "cash": "Cash on-site",
+    "other": "Other (agree directly)",
+}
+templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User | None:
@@ -68,7 +94,9 @@ def require_admin(user: User = Depends(require_user)) -> User:
     return user
 
 
-def need_role(user: User, role: str) -> None:
+def need_role(user: User | None, role: str) -> None:
+    if not user:
+        raise HTTPException(status_code=401, detail="Please log in to continue")
     if user.role != role:
         raise HTTPException(status_code=403, detail=f"Only a {role} account can do this")
 
@@ -91,7 +119,7 @@ def page(request: Request, name: str, status_code: int = 200, **context):
     context.pop("db", None)
     resp = templates.TemplateResponse(request=request, name=name, status_code=status_code,
                                       context={"csrf_token": csrf, "unread": unread, **context})
-    resp.set_cookie(CSRF_COOKIE, csrf, httponly=True, samesite="lax")
+    resp.set_cookie(CSRF_COOKIE, csrf, httponly=True, samesite="lax", secure=SECURE_COOKIES)
     return resp
 
 
@@ -123,6 +151,9 @@ def details(task) -> dict:
     due = None
     if days is not None:
         due = "Past deadline" if days < 0 else "Due today" if days == 0 else "Due tomorrow" if days == 1 else f"{days} days left"
+    explicit_cat, custom_cat = _parse_category_line(task.description)
+    matched_cat = explicit_cat if explicit_cat is not None else category(task)
+    category_display = f"Other — {custom_cat}" if matched_cat == "Other" and custom_cat else matched_cat
     return {
         "body": "\n".join(body).strip(),
         "skills": [s.strip() for s in extra.get("Skills", "").split(",") if s.strip()],
@@ -131,6 +162,8 @@ def details(task) -> dict:
         "mode": extra.get("Work mode", ""),
         "days": days,
         "due": due,
+        "category_display": category_display,
+        "custom_category": custom_cat,
     }
 
 

@@ -1,84 +1,61 @@
-#region Imports
-import os
+import logging
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-import actions
-import api
-import auth
-import dashboard
-import jwt
-import pages
-import payments
-import razorpay
-from database import Base, engine, get_db
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response
-from fastapi.exception_handlers import http_exception_handler
-from models import (
-    Notification,
-    Payment,
-    Task,
-    User,
-)
-from security import (
-    CSRF_COOKIE,
-    SECRET_KEY,
-    SESSION_COOKIE,
-    read_session_token,
-)
-from sqlalchemy import select, text
-from sqlalchemy.orm import Session
-from starlette.exceptions import HTTPException  # noqa: F811
-from starlette.middleware.sessions import SessionMiddleware
-from web import page
+from dotenv import load_dotenv
 
-#region Configuration and app setup
-JWT_SECRET = os.environ.get("JWT_SECRET", "dev-change-me-in-prod")
-JWT_ALGO = "HS256"
-ACCESS_TOKEN_MINUTES = 60
+_BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(_BASE_DIR / ".env", override=False)
+load_dotenv(_BASE_DIR.parent / ".env", override=False)
 
-def create_access_token(user_id: int, role: str) -> str:
-    now = datetime.now(UTC)
-    payload = {
-        "sub": str(user_id),
-        "role": role,
-        "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=ACCESS_TOKEN_MINUTES)).timestamp()),
-    }
-    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+import actions  # noqa: E402
+import api  # noqa: E402
+import auth  # noqa: E402
+import dashboard  # noqa: E402
+import pages  # noqa: E402
+import payments  # noqa: E402
+from database import ensure_schema, get_db  # noqa: E402
+from fastapi import Depends, FastAPI, Request, Response  # noqa: E402
+from fastapi.exception_handlers import http_exception_handler  # noqa: E402
+from security import SECRET_KEY, SECURE_COOKIES  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+from starlette.exceptions import HTTPException  # noqa: E402
+from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
+from web import page  # noqa: E402
 
-def require_api_user(
-    authorization: str | None = Header(default=None),
-    db: Session = Depends(get_db),
-) -> User:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing Bearer token")
-    token = authorization.removeprefix("Bearer ").strip()
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGO])
-        user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    user = db.get(User, user_id)
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found")
-    return user
-#endregion
+logger = logging.getLogger("uvicorn.error")
 
-#region Configuration and app setup
-RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
-RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    ensure_schema()
+    key_id, key_secret = payments.get_razorpay_keys()
+    if key_id and key_secret:
+        if key_id.startswith("rzp_test"):
+            logger.info("Razorpay: configured (test mode)")
+        else:
+            logger.info("Razorpay: configured (live mode)")
+    else:
+        logger.info("Razorpay: not configured (checked yuvora/.env and .env)")
+    if auth.GOOGLE_ENABLED:
+        logger.info("Google SSO: configured")
+    else:
+        logger.info("Google SSO: not configured")
     yield
 
 
 app = FastAPI(title="Yuvora API", lifespan=lifespan)
 # Short-lived signed cookie that Google sign-in uses between redirects.
-app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="taskora_oauth", max_age=600)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SECRET_KEY,
+    session_cookie="yuvora_oauth",
+    max_age=600,
+    https_only=SECURE_COOKIES,
+    same_site="lax",
+)
 for module in (auth, pages, actions, dashboard, payments, api):
     app.include_router(module.router)
 
@@ -95,6 +72,7 @@ async def friendly_errors(request: Request, exc: HTTPException):
 def health():
     return {"status": "ok"}
 
+
 @app.get("/readyz")
 def readyz(db: Session = Depends(get_db)):
     try:
@@ -103,101 +81,6 @@ def readyz(db: Session = Depends(get_db)):
     except Exception:
         raise HTTPException(status_code=503, detail="Database unavailable")
 
-def notify(db: Session, user_id: int, message: str) -> None:
-    db.add(
-        Notification(
-            user_id=user_id,
-            message=message,
-            is_read=False,
-            created_at=datetime.now(UTC),
-        )
-    )
-
-#endregion
-
-# --- Authorization ---
-#region Authentication
-#region Session and authorization helpers
-def get_current_user(request: Request, db: Session = Depends(get_db)) -> User | None:
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        return None
-    uid = read_session_token(token)
-    if not uid:
-        return None
-    return db.get(User, uid)
-
-def require_user(request: Request, db: Session = Depends(get_db)) -> User:
-    user = get_current_user(request, db)
-    if not user:
-        raise HTTPException(status_code=401, detail="Please log in at /login")
-    return user
-
-def verify_csrf(request: Request, csrf_token: str) -> None:
-    cookie_token = request.cookies.get(CSRF_COOKIE)
-    if not cookie_token or not csrf_token or cookie_token != csrf_token:
-        raise HTTPException(status_code=403, detail="Invalid CSRF token")
-
-#endregion
-
-#endregion
-
-# --- Razorpay ---
-#region Payments
-def _rzp_client() -> razorpay.Client:
-    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
-        raise HTTPException(status_code=500, detail="Razorpay keys not configured in env")
-    return razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
-
-@app.post("/tasks/{task_id}/create-payment-order")
-def create_payment_order(
-    task_id: int,
-    current_user: User = Depends(require_user),
-    db: Session = Depends(get_db),
-):
-    task = db.get(Task, task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    if current_user.role != "business" or task.business_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the task owner can pay")
-
-    client = _rzp_client()
-    order = client.order.create({
-        "amount": task.budget_paise,  # already in paise!
-        "currency": "INR",
-        "receipt": f"task_{task.id}",
-        "payment_capture": 1,
-    })
-
-    payment = Payment(
-        task_id=task.id,
-        payer_id=current_user.id,
-        amount_paise=task.budget_paise,
-        currency="INR",
-        razorpay_order_id=order["id"],
-        status="created",
-    )
-    db.add(payment)
-    db.commit()
-
-    return {
-        "order_id": order["id"],
-        "amount": task.budget_paise,
-        "currency": "INR",
-        "key_id": RAZORPAY_KEY_ID,
-    }
-
-@app.post("/payments/verify")
-def verify_payment(
-    razorpay_order_id: str = Form(...),
-    razorpay_payment_id: str = Form(...),
-    razorpay_signature: str = Form(...),
-    current_user: User = Depends(require_user),
-    db: Session = Depends(get_db),
-):
-    payment = db.scalar(select(Payment).where(Payment.razorpay_order_id == razorpay_order_id))
-    if not payment:
-        raise HTTPException(status_code=404, detail="Payment order not found")
 
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():

@@ -18,18 +18,23 @@
         {% for label, value, unit in stats %}
             <div class="tile {{ ['tint-b', 'tint-c', 'tint-a', 'tint-d'][loop.index0] }} flex"><span class="muted">{{ label }}</span><span class="big" data-count="{{ value }}" data-unit="{{ unit }}">{{ unit }}{{ "{:,}".format(value) }}</span></div>
         {% endfor %}
-        <div class="tile tint-a flex w2"><span class="muted">Wages paid</span><span class="big">{{ paid_total | rupees }}</span></div>
-        <div class="tile tint-b flex w2"><span class="muted">Wages still to pay</span><span class="big">{{ owed_total | rupees }}</span></div>
+        <div class="tile tint-a flex w2"><span class="muted">Finder's fees paid</span><span class="big">{{ paid_total | rupees }}</span><span class="muted">Finder's fees due: {{ fees_owed_total | rupees }}</span></div>
+        <div class="tile tint-b flex w2"><span class="muted">Direct student pay (off-platform)</span><span class="big">{{ direct_owed_total | rupees }}</span><span class="muted">Paid directly to students — not held by Yuvora</span></div>
         <div class="panel w4">
             <h3>Your students and their pay</h3>
+            <p class="muted">Task budgets are paid directly to students off-platform after you pay Yuvora's finder's fee to unlock the match.</p>
             {% for a, u, t in hires %}
                 <div class="item">
                     <div><a href="/students/{{ u.id }}">{{ u.name }}</a><div class="muted"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a> · {{ STATUS[t.status] }}</div></div>
-                    <div class="actions"><strong>{{ t.budget_paise | rupees }}</strong>
-                        {% if t.id in paid_tasks %}<span class="badge paid">Paid</span>{% else %}<a class="btn btn-small" href="/tasks/{{ t.id }}/pay">Pay</a>{% endif %}
+                    <div class="actions"><strong>{{ t.budget_paise | rupees }}</strong> <span class="muted">direct</span>
+                        {% if t.status == "finalized" %}<span class="badge finalized">Finalized</span>
+                        {% elif t.id in unlocked_tasks %}<span class="badge unlocked">Unlocked</span>
+                        {% elif t.id in (in_review_ids or []) %}<span class="badge review">UPI in review</span>
+                        {% elif t.status in ["assigned", "submitted", "completed"] %}<a class="btn btn-small" href="/tasks/{{ t.id }}/pay">Pay {{ fee_map[t.id] | rupees }} fee</a>
+                        {% else %}<span class="badge open">Filling spots</span>{% endif %}
                     </div>
                 </div>
-            {% else %}<p class="muted">Students you accept show up here with their pay.</p>{% endfor %}
+            {% else %}<p class="muted">Students you accept show up here with their direct pay and match unlock status.</p>{% endfor %}
         </div>
         <div class="panel w4">
             <h3>Students you can hire</h3>
@@ -58,8 +63,8 @@
             {% for name, n in by_status %}<div class="bar"><span>{{ name }}</span><i style="width: {{ 100 * n / most if most else 0 }}%"></i><span>{{ n }}</span></div>{% endfor %}
         </div>
         <div class="panel w2">
-            <h3>Payments: {{ paid_total | rupees }}</h3>
-            {% for p, t in payments %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span>{{ p.amount_paise | rupees }}</span></div>{% else %}<p class="muted">No payments yet. Open a task with an accepted student to pay.</p>{% endfor %}
+            <h3>Finder's fees paid: {{ paid_total | rupees }}</h3>
+            {% for p, t in payments %}<div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ "Legacy payment" if p.payment_type == "legacy" else "Finder's fee" }}</div></div><span>{{ p.amount_paise | rupees }}</span></div>{% else %}<p class="muted">No finder's fees paid yet. Open a task with an accepted student to unlock a match.</p>{% endfor %}
         </div>
         {{ checklist_panel(checklist) }}
         <div class="panel w2">
@@ -74,21 +79,186 @@
 <section class="tab" data-tab="Business profile">
     <div class="panel">
         <h2>Business profile</h2>
-        <form method="post" action="/dashboard/business-profile">
+        <form method="post" action="/dashboard/business-profile" id="business-profile-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="fields">
                 <label>Legal name<input name="legal_name" required minlength="2" value="{{ profile.legal_name if profile }}"></label>
                 <label>Name shown to students<input name="display_name" required minlength="2" value="{{ profile.display_name if profile }}"></label>
-                <label class="full">Address<input name="address_line" required minlength="3" value="{{ profile.address_line if profile }}"></label>
+                <label class="full">Address<input name="address_line" required minlength="5" value="{{ profile.address_line if profile }}"></label>
                 <label>City<input name="city" required minlength="2" value="{{ profile.city if profile }}"></label>
                 <label>State<input name="state" required minlength="2" value="{{ profile.state if profile }}"></label>
-                <label>Pincode<input name="pincode" required minlength="4" maxlength="12" value="{{ profile.pincode if profile }}"></label>
-                <label>Phone<input name="contact_phone" type="tel" required minlength="6" maxlength="25" value="{{ profile.contact_phone if profile }}"></label>
+                <label>Pincode (6-digit Indian pincode)<input name="pincode" required pattern="[1-9][0-9]{5}" maxlength="6" inputmode="numeric" title="Enter a valid 6-digit Indian pincode" value="{{ profile.pincode if profile }}"></label>
+                <label>Phone<input name="contact_phone" type="tel" required pattern="[+0-9 ()-]{10,20}" maxlength="20" title="Enter a valid 10-digit phone number (e.g. +91 9876543210)" value="{{ profile.contact_phone if profile }}"></label>
                 <label>GST or registration number<input name="gst_or_reg_number" value="{{ (profile.gst_or_reg_number or '') if profile }}"></label>
                 <label>Website<input name="website_url" type="url" placeholder="https://" value="{{ (profile.website_url or '') if profile }}"></label>
+                <p class="muted full" style="margin:-4px 0 14px">Verified legal business details, valid Indian pincode, and an active phone number protect students and the platform against scams. Your exact street address and phone stay hidden until you unlock a match.</p>
             </div>
+            <p class="error mod-error" role="alert" hidden></p>
             <button class="btn" type="submit">Save profile</button>
         </form>
+        <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+        <h3>Shop / office location for "Near me" matching</h3>
+        <p class="muted">Used to match nearby students for on-site and hybrid tasks. Your exact street address is never shown until a match is unlocked.</p>
+        {% if user_loc %}
+            <p><span class="pill on" style="cursor:default">📍 Near {{ user_loc.label }}</span></p>
+        {% endif %}
+        <div class="actions" style="gap:10px">
+            <button class="btn btn-light btn-small" type="button" id="biz-gps-btn">Set shop/office GPS location</button>
+            <form method="post" action="/location/update" class="actions" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/dashboard#profile">
+                <select name="place" aria-label="Choose city" required style="width:auto;margin:0;padding:6px 12px;font-size:13px">
+                    <option value="">Pick city…</option>
+                    {% for key, preset in (business_location_presets or []) %}
+                        <option value="{{ key }}">{{ preset.label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-small" type="submit">Set</button>
+            </form>
+            {% if user_loc %}
+            <form method="post" action="/location/clear" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/dashboard#profile">
+                <button class="btn btn-light btn-small" type="submit">Clear location</button>
+            </form>
+            {% endif %}
+        </div>
+        <p id="biz-gps-status" class="muted" role="status" style="margin:8px 0 0" hidden></p>
     </div>
 </section>
+{% endblock %}
+{% block script %}
+{{ super() }}
+<script>
+(function () {
+    var csrf = {{ csrf_token | tojson }};
+    var btn = document.getElementById("biz-gps-btn");
+    var status = document.getElementById("biz-gps-status");
+    if (btn && status) {
+        function setStatus(msg) {
+            status.textContent = msg;
+            status.hidden = !msg;
+        }
+        btn.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (window.isSecureContext === false) {
+                setStatus("GPS requires HTTPS or localhost. Pick a city instead.");
+                return;
+            }
+            if (!navigator.geolocation) {
+                setStatus("Location is not available in this browser. Pick a city instead.");
+                return;
+            }
+            btn.disabled = true;
+            setStatus("Requesting shop/office GPS location…");
+            navigator.geolocation.getCurrentPosition(
+                async function (pos) {
+                    setStatus("Saving shop/office location…");
+                    try {
+                        var res = await fetch("/location/update", {
+                            method: "POST",
+                            credentials: "same-origin",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json",
+                                "X-CSRF-Token": csrf
+                            },
+                            body: JSON.stringify({
+                                lat: pos.coords.latitude,
+                                lng: pos.coords.longitude,
+                                source: "gps"
+                            })
+                        });
+                        var data = await res.json().catch(function () { return {}; });
+                        if (res.ok && !res.redirected && data && data.ok === true) {
+                            setStatus("Location saved! Refreshing…");
+                            location.hash = "#profile";
+                            location.reload();
+                        } else {
+                            setStatus((data && data.detail) || "Could not save location. Try picking a city.");
+                            btn.disabled = false;
+                        }
+                    } catch (err) {
+                        setStatus("Network error while saving location. Please try again.");
+                        btn.disabled = false;
+                    }
+                },
+                function (err) {
+                    var msg = "Could not read your GPS location. Pick a city instead.";
+                    if (err && err.code === 1) msg = "Location permission was denied. Your city and pincode will be used instead.";
+                    else if (err && err.code === 2) msg = "GPS position is unavailable on this device right now. Pick a city instead.";
+                    else if (err && err.code === 3) msg = "Location lookup timed out. Try again or pick a city.";
+                    setStatus(msg);
+                    btn.disabled = false;
+                },
+                { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+            );
+        });
+    }
+    var bf = document.getElementById("business-profile-form");
+    var errBox = bf && bf.querySelector(".mod-error");
+    if (bf && errBox) {
+        var timer = null, flagged = false, dirty = false;
+        function gatherText() {
+            return [
+                bf.legal_name.value, bf.display_name.value,
+                bf.address_line.value, bf.city.value, bf.state.value
+            ].filter(Boolean).join("\n");
+        }
+        async function check() {
+            var text = gatherText().trim();
+            dirty = false;
+            if (!text) {
+                flagged = false;
+                errBox.hidden = true;
+                errBox.textContent = "";
+                return true;
+            }
+            try {
+                var res = await fetch("/api/moderate", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+                    body: JSON.stringify({ text: text })
+                });
+                var data = await res.json().catch(function () { return {}; });
+                flagged = (data && (data.ok === false || data.flagged === true)) || res.status === 400;
+                if (flagged) {
+                    errBox.textContent = (data && (data.message || data.detail)) || "Please remove inappropriate or offensive language before submitting.";
+                    errBox.hidden = false;
+                    return false;
+                }
+                errBox.hidden = true;
+                errBox.textContent = "";
+                return true;
+            } catch (e) {
+                return true;
+            }
+        }
+        bf.addEventListener("input", function () {
+            dirty = true;
+            clearTimeout(timer);
+            timer = setTimeout(check, 300);
+        });
+        bf.addEventListener("blur", function () {
+            if (dirty) { clearTimeout(timer); check(); }
+        }, true);
+        bf.addEventListener("submit", async function (e) {
+            if (dirty) {
+                e.preventDefault();
+                clearTimeout(timer);
+                var clean = await check();
+                if (clean) bf.submit();
+                else errBox.hidden = false;
+                return;
+            }
+            if (flagged) {
+                e.preventDefault();
+                errBox.hidden = false;
+            }
+        });
+    }
+})();
+</script>
 {% endblock %}

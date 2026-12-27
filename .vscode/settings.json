@@ -57,5 +57,6 @@
                 "B008"
             ]
         }
-    }
+    },
+    "python.terminal.useEnvFile": true
 }

@@ -16,6 +16,16 @@
     <div class="tile tint-d flex"><span class="muted">Portfolio</span>
         {% if profile and profile.portfolio_url and profile.portfolio_url.lower().startswith(("http://", "https://")) %}<a class="btn" href="{{ profile.portfolio_url }}" target="_blank" rel="noopener noreferrer">Open portfolio</a>{% else %}<span class="muted">Not added</span>{% endif %}
     </div>
+    {% if student_email or student_payment %}
+    <div class="tile w4 tint-a flex">
+        <span class="muted">{{ "Your private contact & direct-pay details" if current_user.id == student.id else "Unlocked match contact" }}</span>
+        {% if student_email %}<p style="margin:0"><strong>Direct email:</strong> <a href="mailto:{{ student_email }}">{{ student_email }}</a></p>{% endif %}
+        {% if student_payment %}
+            <p style="margin:0"><strong>Preferred payment method:</strong> {{ PAYMENT_METHODS.get(student_payment.method, student_payment.method) if student_payment.method else "Not specified" }}{% if student_payment.handle %} · {{ student_payment.handle }}{% endif %}</p>
+        {% endif %}
+        <p class="muted" style="margin:0">{{ "Only visible to you, admins, and businesses with an unlocked match." if current_user.id == student.id else "Pay this student directly off-platform before sharing an on-site completion OTP." }}</p>
+    </div>
+    {% endif %}
     {% if done %}<div class="panel w4"><h3>Completed on Yuvora</h3>{% for t in done %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span class="muted">{{ category(t) }}</span></div>{% endfor %}</div>{% endif %}
 </div>
 {% endblock %}

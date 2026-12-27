@@ -2,18 +2,172 @@
 {% block title %}Student talent — Yuvora{% endblock %}
 {% block content %}
 <section class="tile star banner"><h1>Verified students</h1><p>Meet students whose profiles have been checked.</p></section>
-<form class="actions" action="/talent" role="search" style="margin-bottom:16px">
-    <input name="q" value="{{ q }}" placeholder="Search by skill, college or name" aria-label="Search students" style="max-width:420px;margin:0">
-    <button class="btn" type="submit">Search</button>
+{% if current_user %}
+    {% if user_loc %}
+    <div class="panel" style="margin-bottom:16px">
+        <div class="actions" style="justify-content:space-between;gap:12px">
+            <div class="actions">
+                <span class="pill on" style="cursor:default">📍 Near {{ user_loc.label }}</span>
+                <button class="btn btn-light btn-small" type="button" id="geo-gps-btn">Use my GPS</button>
+                <form method="post" action="/location/clear" style="margin:0">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="/talent">
+                    <button class="btn btn-light btn-small" type="submit">Clear</button>
+                </form>
+            </div>
+            <form method="post" action="/location/update" class="actions" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/talent">
+                <select name="place" aria-label="Choose city" required style="width:auto;margin:0;padding:6px 12px;font-size:13px">
+                    <option value="">Switch city…</option>
+                    {% for key, preset in (business_location_presets or []) %}
+                        <option value="{{ key }}">{{ preset.label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-small" type="submit">Set</button>
+            </form>
+        </div>
+        <p id="geo-status" class="muted" role="status" style="margin:8px 0 0" hidden></p>
+    </div>
+    {% else %}
+    <div class="panel" id="geo-banner" style="margin-bottom:16px">
+        <div class="actions" style="justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+            <div>
+                <h3 style="margin-bottom:4px">Find nearby students</h3>
+                <p class="muted" style="margin:0">Used only to sort nearby students for on-site tasks. Exact addresses are never shown.</p>
+            </div>
+            <button class="btn btn-light btn-small" type="button" id="geo-dismiss-btn" aria-label="Dismiss location banner">Dismiss</button>
+        </div>
+        <div class="actions" style="gap:10px">
+            <button class="btn btn-small" type="button" id="geo-gps-btn">Use my current location</button>
+            <form method="post" action="/location/update" class="actions" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/talent">
+                <select name="place" aria-label="Choose city" required style="width:auto;margin:0;padding:7px 12px;font-size:14px">
+                    <option value="">Or pick a city…</option>
+                    {% for key, preset in (business_location_presets or []) %}
+                        <option value="{{ key }}">{{ preset.label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-light btn-small" type="submit">Set location</button>
+            </form>
+        </div>
+        <p id="geo-status" class="muted" role="status" style="margin:8px 0 0" hidden></p>
+    </div>
+    {% endif %}
+{% endif %}
+<form class="panel" method="get" action="/talent" role="search" style="margin-bottom:16px">
+    <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+        <label>Search<input name="q" value="{{ q }}" placeholder="Skill, college, city or name"></label>
+        <label>Radius<select name="radius">
+            {% for value, text in [("", "Any distance"), ("2", "2 km"), ("5", "5 km"), ("10", "10 km"), ("25", "25 km")] %}<option value="{{ value }}" {% if radius == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select></label>
+        <label>Sort by<select name="sort">
+            <option value="name" {% if sort != "near" %}selected{% endif %}>Name (A–Z)</option>
+            <option value="near" {% if sort == "near" %}selected{% endif %}>Near me</option>
+        </select></label>
+    </div>
+    <button class="btn" type="submit">Apply filters</button>
+    <a class="btn btn-light" href="/talent">Clear</a>
 </form>
 <div class="bento">
     {% for p, u in students %}
         <a class="tile" href="/students/{{ u.id }}">
-            <div><span class="avatar">{{ u.name[:1] | upper }}</span><h3 style="margin-top:10px">{{ u.name }}</h3><p class="muted">{{ p.degree_or_stream }}, {{ p.college_name }}</p></div>
+            <div>
+                <span class="avatar">{{ u.name[:1] | upper }}</span>
+                <h3 style="margin-top:10px">{{ u.name }}</h3>
+                <p class="muted">{{ p.degree_or_stream }}, {{ p.college_name }}{% if p.city %} · {{ p.city }}{% endif %}</p>
+                {% if distances and distances.get(u.id) %}
+                    <div class="chips tags" style="margin-bottom:8px"><span class="tag" style="background:var(--tint-d);border-color:var(--line)">📍 {{ distances[u.id] }}</span></div>
+                {% endif %}
+            </div>
             <div class="chips">{% for s in (p.skills_text or "").split(",") if s.strip() %}{% if loop.index <= 4 %}<span class="badge">{{ s.strip() }}</span>{% endif %}{% endfor %}</div>
         </a>
     {% else %}
         <div class="tile w4"><h3>No students found</h3><p class="muted">Students appear here after an admin verifies their profile.</p></div>
     {% endfor %}
 </div>
+{% endblock %}
+{% block script %}
+{% if current_user %}
+<script>
+(function () {
+    var banner = document.getElementById("geo-banner");
+    var dismiss = document.getElementById("geo-dismiss-btn");
+    if (banner) {
+        try {
+            if (localStorage.getItem("yuvora_geo_dismissed") === "1") banner.hidden = true;
+        } catch (e) {}
+    }
+    if (dismiss && banner) {
+        dismiss.addEventListener("click", function () {
+            banner.hidden = true;
+            try { localStorage.setItem("yuvora_geo_dismissed", "1"); } catch (e) {}
+        });
+    }
+    var btn = document.getElementById("geo-gps-btn");
+    var status = document.getElementById("geo-status");
+    if (!btn || !status) return;
+    function setStatus(msg) {
+        status.textContent = msg;
+        status.hidden = !msg;
+    }
+    btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.isSecureContext === false) {
+            setStatus("GPS requires HTTPS or localhost. Pick a city from the dropdown instead.");
+            return;
+        }
+        if (!navigator.geolocation) {
+            setStatus("Location is not available in this browser. Pick a city from the dropdown instead.");
+            return;
+        }
+        btn.disabled = true;
+        setStatus("Requesting GPS location…");
+        navigator.geolocation.getCurrentPosition(
+            async function (pos) {
+                setStatus("Saving location…");
+                try {
+                    var res = await fetch("/location/update", {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "X-CSRF-Token": {{ csrf_token | tojson }}
+                        },
+                        body: JSON.stringify({
+                            lat: pos.coords.latitude,
+                            lng: pos.coords.longitude,
+                            source: "gps"
+                        })
+                    });
+                    var data = await res.json().catch(function () { return {}; });
+                    if (res.ok && !res.redirected && data && data.ok === true) {
+                        setStatus("Location saved! Updating results…");
+                        location.reload();
+                    } else {
+                        setStatus((data && data.detail) || "Could not save location. Try choosing a city instead.");
+                        btn.disabled = false;
+                    }
+                } catch (err) {
+                    setStatus("Network error while saving location. Please try again or pick a city.");
+                    btn.disabled = false;
+                }
+            },
+            function (err) {
+                var msg = "Could not read your GPS location. Pick a city from the dropdown instead.";
+                if (err && err.code === 1) msg = "Location permission was denied. Allow location access or pick a city from the dropdown.";
+                else if (err && err.code === 2) msg = "GPS position is currently unavailable on this device. Pick a city instead.";
+                else if (err && err.code === 3) msg = "Location lookup timed out. Try again or pick a city.";
+                setStatus(msg);
+                btn.disabled = false;
+            },
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+        );
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

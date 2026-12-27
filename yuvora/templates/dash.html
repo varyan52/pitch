@@ -2,10 +2,10 @@
 {% block title %}Dashboard — Yuvora{% endblock %}
 {% block style %}
 <style>
-    .tabs { margin-bottom: 16px; }
+    .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
     :root:not([data-theme="dark"]) .tile.star.role-business { background-image: linear-gradient(120deg, #0b6e8f, #2455d6, #4b3ff0, #0b6e8f); }
     :root:not([data-theme="dark"]) .tile.star.role-admin { background-image: linear-gradient(120deg, #1d1a45, #5b2a86, #a4286a, #1d1a45); }
-    .tabs button { font: 700 14px "DM Sans", sans-serif; cursor: pointer; }
+    .tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 700 14px/1.25 "DM Sans", sans-serif; cursor: pointer; }
     .tabs button[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
     .tab { animation: rise .35s ease-out; }
     .bar { display: grid; grid-template-columns: 96px 1fr 28px; gap: 10px; align-items: center; margin: 8px 0; font-size: 14px; text-transform: capitalize; }
@@ -26,7 +26,7 @@
     </div>
 </section>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% if saved %}<div class="toast" role="status">{{ {"profile": "Profile saved", "verified": "Approved", "rejected": "Rejected", "upi_ok": "Payment confirmed", "upi_no": "Marked as not found"}.get(saved, "Done") }}</div>{% endif %}
+{% if saved %}<div class="toast" role="status">{{ {"profile": "Profile saved", "verified": "Approved", "rejected": "Rejected", "upi_ok": "Finder's fee confirmed — match unlocked!", "upi_no": "UPI payment marked as not found", "paid": "Finder's fee paid — match unlocked!", "otp_generated": "Completion OTP generated", "otp_verified": "OTP verified", "finalized": "OTP verified — task finalized!"}.get(saved, "Done") }}</div>{% endif %}
 <div class="tabs chips" role="tablist"></div>
 {% block tabs %}{% endblock %}
 {% endblock %}

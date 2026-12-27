@@ -19,14 +19,16 @@
             <button class="btn btn-wide" type="submit">Log in</button>
         </form>
 
-        <p>New here? <a href="/signup">Create an account</a></p>
+        <p class="muted" style="margin:14px 0 0">New here? <a href="/signup">Create an account</a></p>
         {% if demos %}
         <p class="muted" style="margin:16px 0 8px">Try a sample account:</p>
         <div class="actions">{% for role, email in demos %}<button type="button" class="pill" data-demo="{{ email }}">{{ role }}</button>{% endfor %}</div>
         {% endif %}
     </div>
 </div>
+{% if current_user and current_user.role == "student" %}
 <div class="panel playground" id="playground"><p class="muted">Grab a skill and throw it.</p>{% for s in ["Canva", "Excel", "Reels", "Research", "Writing", "Figma", "Video", "Python"] %}<a class="bubble" href="/explore?q={{ s }}" draggable="false">{{ s }}</a>{% endfor %}</div>
+{% endif %}
 {% endblock %}
 
 {% block script %}

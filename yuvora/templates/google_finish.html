@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Finish Google sign-in — Yuvora{% endblock %}
 {% block content %}
-    <div class="bento authpage">
+<div class="bento authpage">
     <section class="tile star w2 flex"><h1>Almost there.</h1><p>One more step to finish your account.</p></section>
     <div class="panel w2">
         <h2>Finish signing in</h2>
@@ -28,5 +28,7 @@
         </form>
     </div>
 </div>
+{% if current_user and current_user.role == "student" %}
 <div class="panel playground" id="playground"><p class="muted">Grab a skill and throw it.</p>{% for s in ["Canva", "Excel", "Reels", "Research", "Writing", "Figma", "Video", "Python"] %}<a class="bubble" href="/explore?q={{ s }}" draggable="false">{{ s }}</a>{% endfor %}</div>
+{% endif %}
 {% endblock %}
