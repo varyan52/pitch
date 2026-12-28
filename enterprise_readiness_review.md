@@ -16,9 +16,28 @@ Yuvora now ships with a hardened pre-deploy security baseline: Argon2id password
 | **2. Application & API Security** | 🟢 Strong MVP | Web CSRF, HTTP security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS, `X-Request-ID`), sliding-window rate limiting, prod `/docs`/`/redoc`/`/openapi.json` disabled, `POST /users` admin-gated, demo hints hidden in prod; strict CSP remains P2 after static extraction. |
 | **3. Payments & Financial Integrity** | 🟢 Strong MVP | Non-escrow model avoids RBI PA licensing; HMAC verification + webhook verification + idempotent `create_order` order reuse + PostgreSQL `FOR UPDATE` locks in `create_order`/`verify`/`webhook`; upgrade Render to paid tier before live webhooks. |
 | **4. Database, Migrations & Scale** | 🟡 Partial | 8 composite/filter indexes + PostgreSQL pool tuning (`pool_size=5`, `max_overflow=10`, `pool_recycle=1800`, `pool_timeout=30`) completed; Alembic migrations and pagination/structured columns remain before multi-worker/high-volume scale. |
-| **5. Privacy & Compliance (India DPDP)** | 🟡 Partial | Strong PII gating on tasks/leaderboard and 2dp student coord rounding; ToS/Privacy consent, account deletion/export, and private ID-proof object storage remain P1. |
+| **5. Privacy & Compliance (India DPDP)** | 🟡 Partial | Strong PII gating on tasks/leaderboard, 2dp student coord rounding, public `/privacy`, `/terms`, `/refunds` (`/refund-policy`), `/contact` pages, and explicit signup consent (`User.terms_accepted_at`); private presigned ID-proof object storage and self-service account deletion/export remain P1. |
 | **6. Deployment & Infrastructure (Render)** | 🟡 Pilot Ready | `render.yaml` explicitly declares `ENV=production` and `COOKIE_SECURE=1`; moving web & Postgres from `free` to `starter` remains before live paid traffic for always-on webhooks and automated DB backups. |
 | **7. Observability, Testing & CI/CD** | 🟡 Partial | `/health`, `/readyz`, `X-Request-ID`, and a 15-group E2E verification script exist; structured JSON logging, Sentry alerting, permanent `yuvora/tests/` `pytest` suite, and GitHub Actions CI remain P1. |
+
+### Remaining Items At-a-Glance
+
+**Open P0 (Partial — Before Multi-Worker / Live Paid Traffic)**
+- [ ] **#5 — Alembic migrations:** Replace startup `_MIGRATIONS` in `database.py` with versioned Alembic migrations run in Render's `preDeployCommand` (8 composite indexes + Postgres pool tuning are done).
+- [ ] **#6 — Render Starter upgrade & readiness monitoring:** Move `yuvora` web service and `yuvora-db` Postgres from `plan: free` to `plan: starter` for always-on Razorpay webhook reliability and automated daily DB backups, and wire external uptime monitoring to `/readyz` (explicit `ENV=production` & `COOKIE_SECURE=1` are done).
+
+**Open P1 (Early Growth & Trust)**
+- [ ] **#8 — Email verification & password reset:** Add transactional email delivery (Resend / Postmark / SES) with short-lived, single-use signed tokens.
+- [ ] **#9 — India DPDP Act 2023 Compliance (Partial):** Move `StudentProfile.id_proof_url` to private object storage (R2 / S3 / GCS) with 5-min audited presigned admin URLs, and add self-service account deletion / data export (`/privacy`, `/terms`, `/refunds` / `/refund-policy`, `/contact`, and explicit signup consent via `User.terms_accepted_at` are done).
+- [ ] **#10 — Pagination & structured `Task` columns:** Promote `category`, `custom_category`, `work_mode`, and `deadline_date` to indexed columns and paginate `/explore`, `/talent`, `/tasks`, `/leaderboard`, and admin tabs.
+- [ ] **#11 — Permanent `pytest` suite & CI:** Move the E2E verification suite into `yuvora/tests/`, add GitHub Actions CI (`ruff`, `py_compile`, `pytest`, `pip-audit`), and separate direct deps (`requirements.in` / `pyproject.toml`) from pinned lockfiles.
+- [ ] **#12 — Observability & alerting:** Add structured JSON access/error logs (with `X-Request-ID`, no PII), Sentry (`sentry-sdk[fastapi]`) alerting on 5xx & payment/webhook errors, and `ip_address`/`reason` fields on `AdminAuditLog`.
+
+**Open P2 (Scale — 10k+ Users)**
+- [ ] **Static asset extraction & strict CSP:** Extract inline CSS/JS from `base.html` and `_motion.html` into fingerprinted `/static/` files to unlock strict `Content-Security-Policy`.
+- [ ] **Spatial indexing (PostGIS):** Enable PostgreSQL `earthdistance`+`cube` or PostGIS GiST index for sub-millisecond radius queries.
+- [ ] **Redis & async workers:** Back rate limits and 60s `/leaderboard` caching with Redis and offload email/WhatsApp notifications to background workers (`arq` / `dramatiq`).
+- [ ] **JSON API auth separation:** Separate Bearer JWT / API-key auth from browser session cookies on `api.py` if external/mobile clients will consume it.
 
 ---
 
@@ -99,15 +118,14 @@ Yuvora now ships with a hardened pre-deploy security baseline: Argon2id password
 - **Risk:** Users can register with typos or someone else's email address, and users who forget their password have no self-service recovery.
 - **Fix:** Integrate a transactional email provider (Resend / Postmark / AWS SES) with time-limited signed verification & reset tokens (15–30 min TTL, single-use via `token_version` or token hash table).
 
-#### 9. India DPDP Act 2023 Compliance & Private ID-Proof Storage — ⬜ Remaining
-- **Files:** `yuvora/models.py`, `yuvora/templates/signup.html`, `yuvora/templates/admin_dashboard.html`
-- **Findings:**
-  - `StudentProfile.id_proof_url` stores a plain external URL; student ID documents should not sit on public unauthenticated links.
-  - No Terms of Service / Privacy Policy pages or recorded consent timestamp on signup.
-  - No self-service account deletion / data export workflow.
-- **Fix:**
-  - Upload ID proofs to private object storage (Cloudflare R2 / S3 / GCS) and serve admins short-lived presigned URLs (5-min expiry) logged in `AdminAuditLog`.
-  - Add `/privacy` and `/terms` pages, require explicit consent on `/signup` (storing `terms_accepted_at`), and add an account deletion / anonymization flow in `/account`.
+#### 9. India DPDP Act 2023 Compliance & Private ID-Proof Storage — 🟡 Partial
+- **Files:** `yuvora/models.py`, `yuvora/auth.py`, `yuvora/pages.py`, `yuvora/templates/legal_*.html`, `yuvora/templates/signup.html`, `yuvora/templates/admin_dashboard.html`
+- **Completed:**
+  - **✅ Public legal & compliance pages** implemented at `/privacy`, `/terms`, `/refunds` (and `/refund-policy`), and `/contact` (covering Google OAuth data usage, Razorpay India refunds, non-escrow marketplace terms, and India DPDP / IT Rules Grievance Officer details).
+  - **✅ Explicit signup consent** enforced on `/signup` and recorded as `User.terms_accepted_at` (also stamped on Google SSO user creation).
+- **Remaining:**
+  - `StudentProfile.id_proof_url` stores a plain external URL; move ID-proof uploads to private object storage (Cloudflare R2 / S3 / GCS) and serve admins short-lived presigned URLs (5-min expiry) logged in `AdminAuditLog`.
+  - Add a self-service account deletion / anonymization and data export workflow in `/account`.
 
 #### 10. Pagination & Structured Task Columns — ⬜ Remaining
 - **Files:** `yuvora/pages.py`, `yuvora/api.py`, `yuvora/web.py`

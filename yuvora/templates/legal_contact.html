@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Contact Us &amp; Grievance Redressal — Yuvora{% endblock %}
+{% block style %}
+<style>
+    .legal-nav { margin-bottom: 16px; }
+    .contact-row { display: flex; flex-direction: column; gap: 3px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .contact-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .contact-label { font-size: 13px; font-weight: 700; color: var(--soft); text-transform: uppercase; letter-spacing: .03em; }
+    .contact-value { font-size: 15px; font-weight: 600; color: var(--ink); }
+    .legal-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: #e5e3ff; margin-top: 4px; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <h1>Contact Us &amp; Grievance Redressal</h1>
+    <p>Reach {{ legal_entity }} for support, billing help, data protection requests, or grievances.</p>
+    <div class="legal-meta">
+        <span>Effective date: {{ effective_date }}</span>
+        <span>India DPDP Act, 2023 &amp; IT Rules, 2021</span>
+    </div>
+</section>
+
+<nav class="chips legal-nav" aria-label="Legal policies">
+    <a class="pill {{ 'on' if active_legal == 'privacy' else '' }}" href="/privacy"{% if active_legal == 'privacy' %} aria-current="page"{% endif %}>Privacy Policy</a>
+    <a class="pill {{ 'on' if active_legal == 'terms' else '' }}" href="/terms"{% if active_legal == 'terms' %} aria-current="page"{% endif %}>Terms of Service</a>
+    <a class="pill {{ 'on' if active_legal == 'refunds' else '' }}" href="/refunds"{% if active_legal == 'refunds' %} aria-current="page"{% endif %}>Refund &amp; Cancellation</a>
+    <a class="pill {{ 'on' if active_legal == 'contact' else '' }}" href="/contact"{% if active_legal == 'contact' %} aria-current="page"{% endif %}>Contact &amp; Grievance</a>
+</nav>
+
+<div class="bento">
+    <section class="panel w2" aria-labelledby="support-heading">
+        <h2 id="support-heading">Support &amp; Business Details</h2>
+        <p class="muted">For account verification, task help, or finder&rsquo;s fee billing questions, contact our support desk.</p>
+        <div class="contact-row">
+            <span class="contact-label">Legal / Operating Entity</span>
+            <span class="contact-value">{{ legal_entity }}</span>
+        </div>
+        <div class="contact-row">
+            <span class="contact-label">Support Email</span>
+            <span class="contact-value"><a href="mailto:{{ support_email }}">{{ support_email }}</a></span>
+        </div>
+        {% if support_phone %}
+        <div class="contact-row">
+            <span class="contact-label">Support Phone</span>
+            <span class="contact-value">{{ support_phone }}</span>
+        </div>
+        {% endif %}
+        <div class="contact-row">
+            <span class="contact-label">Registered / Operating Address</span>
+            <span class="contact-value">{{ business_address }}</span>
+        </div>
+        <div class="contact-row">
+            <span class="contact-label">Support Hours</span>
+            <span class="contact-value">Monday &ndash; Saturday, 10:00 AM &ndash; 6:00 PM IST</span>
+        </div>
+        <div class="contact-row">
+            <span class="contact-label">Typical Response Time</span>
+            <span class="contact-value">Within 24&ndash;48 business hours</span>
+        </div>
+        <p class="note" style="margin:14px 0 0">Tip: When writing about a task or payment, include your registered email address, <strong>Task ID</strong>, and <strong>Razorpay Payment ID</strong> (or UTR) for faster assistance.</p>
+    </section>
+
+    <section class="panel w2" aria-labelledby="grievance-heading">
+        <h2 id="grievance-heading">Grievance Officer (India DPDP Act &amp; IT Rules)</h2>
+        <p class="muted">Designated point of contact for privacy rights under India&rsquo;s DPDP Act, 2023, IT (Intermediary Guidelines) Rules, 2021, content takedowns, and escalated disputes.</p>
+        <div class="contact-row">
+            <span class="contact-label">Designated Grievance Officer</span>
+            <span class="contact-value">{{ grievance_officer }}</span>
+        </div>
+        <div class="contact-row">
+            <span class="contact-label">Grievance Email</span>
+            <span class="contact-value"><a href="mailto:{{ support_email }}">{{ support_email }}</a></span>
+        </div>
+        {% if support_phone %}
+        <div class="contact-row">
+            <span class="contact-label">Phone</span>
+            <span class="contact-value">{{ support_phone }}</span>
+        </div>
+        {% endif %}
+        <div class="contact-row">
+            <span class="contact-label">Office Address</span>
+            <span class="contact-value">{{ business_address }}</span>
+        </div>
+        <div class="contact-row">
+            <span class="contact-label">Acknowledgement SLA</span>
+            <span class="contact-value">Within 48 hours of receipt</span>
+        </div>
+        <div class="contact-row">
+            <span class="contact-label">Resolution SLA</span>
+            <span class="contact-value">Within 15 days of receipt</span>
+        </div>
+        <p class="muted" style="margin:14px 0 0">Please use the subject line <strong>&ldquo;Grievance / Data Protection Request&rdquo;</strong> when submitting personal data access, correction, erasure, or Google OAuth data removal requests.</p>
+    </section>
+
+    <section class="panel w4" aria-labelledby="policies-heading">
+        <h3 id="policies-heading" style="margin-bottom:8px">Policies &amp; Quick Links</h3>
+        <p class="muted" style="margin-bottom:12px">Review our policies for privacy practices, non-escrow marketplace terms, and finder&rsquo;s fee refunds.</p>
+        <div class="actions">
+            <a class="btn btn-light btn-small" href="/privacy">Privacy Policy</a>
+            <a class="btn btn-light btn-small" href="/terms">Terms of Service</a>
+            <a class="btn btn-light btn-small" href="/refunds">Cancellation &amp; Refund Policy</a>
+            <a class="btn btn-light btn-small" href="/faq">Common Questions</a>
+        </div>
+    </section>
+</div>
+{% endblock %}

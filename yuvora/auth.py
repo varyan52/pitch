@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import warnings
+from datetime import UTC, datetime
 
 try:
     from authlib.deprecate import AuthlibDeprecationWarning
@@ -79,11 +80,15 @@ def start_session(user: User) -> RedirectResponse:
     return resp
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
 # ---------- Sign up with email + password ----------
 
 @router.get("/signup", response_class=HTMLResponse)
 def signup_page(request: Request):
-    return page(request, "signup.html", form={})
+    return page(request, "signup.html", form={}, accept_terms=False)
 
 
 @router.post("/signup")
@@ -94,6 +99,7 @@ def signup_submit(
     password: str = Form(""),
     confirm_password: str = Form(""),
     role: str = Form(""),
+    accept_terms: str = Form(""),
     csrf_token: str = Form(""),
     db: Session = Depends(get_db),
 ):
@@ -101,10 +107,18 @@ def signup_submit(
     check_csrf(request, csrf_token)
     name = name.strip()
     email = email.strip().lower()
+    accepted_terms = accept_terms.strip().lower() in {"1", "true", "on", "yes"}
 
     def fail(message: str, status_code: int = 400):
-        form = {"name": name, "email": email, "role": role}
-        return page(request, "signup.html", status_code, error=message, form=form)
+        form = {"name": name, "email": email, "role": role, "accept_terms": accepted_terms}
+        return page(
+            request,
+            "signup.html",
+            status_code,
+            error=message,
+            form=form,
+            accept_terms=accepted_terms,
+        )
 
     if role not in SIGNUP_ROLES:
         return fail("Choose Student or Business.")
@@ -116,8 +130,16 @@ def signup_submit(
         return fail(password_error)
     if password != confirm_password:
         return fail("The two passwords do not match.")
+    if not accepted_terms:
+        return fail("Please accept the Terms of Service and Privacy Policy to create an account.")
 
-    user = User(role=role, name=name, email=email, password_hash=hash_password(password))
+    user = User(
+        role=role,
+        name=name,
+        email=email,
+        password_hash=hash_password(password),
+        terms_accepted_at=_utc_now(),
+    )
     db.add(user)
     try:
         db.commit()
@@ -214,6 +236,7 @@ def google_finish_submit(
             name=pending["name"],
             email=pending["email"],
             password_hash=hash_password(secrets.token_urlsafe(32)),
+            terms_accepted_at=_utc_now(),
         )
         db.add(user)
 

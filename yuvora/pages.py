@@ -1,6 +1,7 @@
 """Pages people browse: home, explore, post a task, task page, talent, profiles, about."""
 
 import math
+import os
 import random
 from datetime import UTC, datetime
 from urllib.parse import urlencode
@@ -800,6 +801,70 @@ def about(request: Request, user: User | None = Depends(current_user), db: Sessi
 @router.get("/faq")
 def faq(request: Request, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
     return page(request, "faq.html", current_user=user, db=db)
+
+
+def _legal_context() -> dict:
+    return {
+        "legal_entity": os.getenv("LEGAL_ENTITY_NAME", "").strip() or "Yuvora Technologies",
+        "support_email": os.getenv("SUPPORT_EMAIL", "").strip() or "support@yuvora.in",
+        "grievance_officer": os.getenv("GRIEVANCE_OFFICER", "").strip() or "Grievance Officer, Yuvora",
+        "business_address": os.getenv("BUSINESS_ADDRESS", "").strip() or "Pune, Maharashtra, India",
+        "support_phone": os.getenv("SUPPORT_PHONE", "").strip(),
+        "effective_date": "December 28, 2026",
+    }
+
+
+@router.get("/privacy")
+def privacy_page(request: Request, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    return page(
+        request,
+        "legal_privacy.html",
+        current_user=user,
+        user=user,
+        db=db,
+        active_legal="privacy",
+        **_legal_context(),
+    )
+
+
+@router.get("/terms")
+def terms_page(request: Request, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    return page(
+        request,
+        "legal_terms.html",
+        current_user=user,
+        user=user,
+        db=db,
+        active_legal="terms",
+        **_legal_context(),
+    )
+
+
+@router.get("/refunds")
+@router.get("/refund-policy")
+def refunds_page(request: Request, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    return page(
+        request,
+        "legal_refunds.html",
+        current_user=user,
+        user=user,
+        db=db,
+        active_legal="refunds",
+        **_legal_context(),
+    )
+
+
+@router.get("/contact")
+def contact_page(request: Request, user: User | None = Depends(current_user), db: Session = Depends(get_db)):
+    return page(
+        request,
+        "legal_contact.html",
+        current_user=user,
+        user=user,
+        db=db,
+        active_legal="contact",
+        **_legal_context(),
+    )
 
 
 @router.get("/surprise")

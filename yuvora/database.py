@@ -72,6 +72,7 @@ if IS_SQLITE:
 _MIGRATIONS = {
     "users": (
         ("token_version", "INTEGER NOT NULL DEFAULT 1", "INTEGER NOT NULL DEFAULT 1"),
+        ("terms_accepted_at", "TIMESTAMP NULL", "DATETIME NULL"),
     ),
     "tasks": (
         ("match_unlocked", "BOOLEAN NOT NULL DEFAULT FALSE", "BOOLEAN NOT NULL DEFAULT 0"),

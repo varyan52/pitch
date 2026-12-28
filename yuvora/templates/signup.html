@@ -12,6 +12,7 @@
 
         {% if google_enabled %}
             <a class="btn btn-light btn-wide" href="/auth/google/login">Continue with Google</a>
+            <p class="consent-note">By continuing with Google, you agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
             <p class="or">or sign up with email</p>
         {% endif %}
 
@@ -45,6 +46,10 @@
             <label for="confirm_password">Confirm password</label>
             <input id="confirm_password" name="confirm_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="pw-match">
             <p class="pw-match" id="pw-match" aria-live="polite"></p>
+            <label class="consent-row" for="accept_terms">
+                <input id="accept_terms" name="accept_terms" type="checkbox" value="1" required {% if (accept_terms is defined and accept_terms) or (form is defined and form.get('accept_terms')) %}checked{% endif %}>
+                <span>I agree to Yuvora's <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refunds" target="_blank" rel="noopener">Refund Policy</a>.</span>
+            </label>
             <button class="btn btn-wide" type="submit">Create account</button>
         </form>
 

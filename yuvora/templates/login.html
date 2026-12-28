@@ -24,6 +24,15 @@
         <p class="muted" style="margin:16px 0 8px">Try a sample account:</p>
         <div class="actions">{% for role, email in demos %}<button type="button" class="pill" data-demo="{{ email }}">{{ role }}</button>{% endfor %}</div>
         {% endif %}
+        <p class="auth-legal" aria-label="Legal and support links">
+            <a href="/privacy">Privacy Policy</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/terms">Terms of Service</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/refunds">Refund Policy</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/contact">Contact</a>
+        </p>
     </div>
 </div>
 {% if current_user and current_user.role == "student" %}
