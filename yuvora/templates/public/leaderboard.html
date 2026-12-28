@@ -1,0 +1,158 @@
+{% extends "layouts/base.html" %}
+{% block title %}Leaderboard — Yuvora{% endblock %}
+{% block style %}
+<style>
+    .lb-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .lb-head h2 { margin: 0; }
+    .lb-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .lb-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .lb-left { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
+    .rank-badge { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; font: 800 14px var(--display); background: var(--paper); border: 1.5px solid var(--line); color: var(--soft); }
+    .rank-1 { background: linear-gradient(135deg, #ffe26a, #ffc531); border-color: #c99200; color: #171533; }
+    .rank-2 { background: linear-gradient(135deg, #eef2f7, #cfd7e3); border-color: #93a0b2; color: #171533; }
+    .rank-3 { background: linear-gradient(135deg, #f5c69c, #d98a50); border-color: #a65d28; color: #171533; }
+    .lb-info { min-width: 0; flex: 1; }
+    .lb-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 3px; }
+    .lb-name a, .lb-name strong { font-weight: 700; font-size: 16px; }
+    .lb-sub { color: var(--soft); font-size: 13px; margin-bottom: 6px; }
+    .lb-stats { text-align: right; flex: none; }
+    .lb-total { display: block; font: 800 22px/1.1 var(--display); color: var(--ink); }
+    .lb-breakdown { display: block; font-size: 12px; color: var(--soft); margin-top: 2px; }
+    .lb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 4px 0 16px; }
+    .lb-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+    @media (max-width: 560px) {
+        .lb-row { flex-direction: column; }
+        .lb-stats { text-align: left; padding-left: 48px; }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <h1>Leaderboard</h1>
+    <p>Top students and businesses completing real work across Yuvora.</p>
+    {% if not current_user %}
+    <div class="actions" style="margin-top:6px">
+        <a class="btn btn-gold btn-small" href="/signup">Join as a student</a>
+        <a class="btn btn-light btn-small" href="/signup?role=business">Hire a student</a>
+    </div>
+    {% endif %}
+</section>
+
+<div class="bento" style="grid-auto-rows:minmax(118px,auto)">
+    <div class="tile tint-a flex">
+        <span class="muted">Finalized tasks</span>
+        <span class="big" data-count="{{ summary.total_finalized }}">{{ summary.total_finalized }}</span>
+    </div>
+    <div class="tile tint-d flex">
+        <span class="muted">Completed tasks</span>
+        <span class="big" data-count="{{ summary.total_completed }}">{{ summary.total_completed }}</span>
+    </div>
+    <div class="tile tint-b flex">
+        <span class="muted">Verified students</span>
+        <span class="big" data-count="{{ summary.verified_students }}">{{ summary.verified_students }}</span>
+    </div>
+    <div class="tile tint-c flex">
+        <span class="muted">Verified businesses</span>
+        <span class="big" data-count="{{ summary.verified_businesses }}">{{ summary.verified_businesses }}</span>
+    </div>
+</div>
+
+<div class="lb-bar">
+    <div class="chips" role="navigation" aria-label="Filter leaderboard">
+        <a class="pill {{ 'on' if not verified_only else '' }}" href="/leaderboard">All</a>
+        <a class="pill {{ 'on' if verified_only else '' }}" href="/leaderboard?verified=1">Verified only</a>
+    </div>
+    {% if not current_user %}
+        <span class="muted">Sign in to view full profiles · <a href="/signup">Sign up</a> or <a href="/login">Log in</a></span>
+    {% endif %}
+</div>
+
+<div class="bento">
+    <section class="panel w2" aria-labelledby="top-students-heading">
+        <div class="lb-head">
+            <h2 id="top-students-heading">Top Students</h2>
+            <span class="muted">{{ students | length }} ranked</span>
+        </div>
+        {% for s in students %}
+            {% set skill_list = s.skills.split(",") if s.skills is string else (s.skills or []) %}
+            {% set subtitle = [s.degree_or_stream, s.college_name, s.city] | select | join(" · ") %}
+            <div class="lb-row">
+                <div class="lb-left">
+                    <span class="rank-badge {{ 'rank-' ~ s.rank if s.rank in [1, 2, 3] else '' }}" aria-label="Rank {{ s.rank }}">#{{ s.rank }}</span>
+                    <div class="lb-info">
+                        <div class="lb-name">
+                            {% if current_user %}
+                                <a href="/students/{{ s.user_id }}">{{ s.name }}</a>
+                            {% else %}
+                                <strong>{{ s.name }}</strong>
+                            {% endif %}
+                            {% if s.verified %}<span class="badge verified">Verified</span>{% endif %}
+                        </div>
+                        {% if subtitle %}<div class="lb-sub">{{ subtitle }}</div>{% endif %}
+                        {% if skill_list %}
+                        <div class="chips tags">
+                            {% for sk in skill_list[:4] %}
+                                {% if sk.strip() %}<span class="tag">{{ sk.strip() }}</span>{% endif %}
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="lb-stats">
+                    <span class="lb-total">{{ s.total_done }}</span>
+                    <span class="lb-breakdown">{{ s.finalized_count }} finalized · {{ s.completed_count }} completed</span>
+                </div>
+            </div>
+        {% else %}
+            <p class="muted">No ranked students yet{% if verified_only %} under the verified filter{% endif %}.</p>
+        {% endfor %}
+    </section>
+
+    <section class="panel w2" aria-labelledby="top-businesses-heading">
+        <div class="lb-head">
+            <h2 id="top-businesses-heading">Top Businesses</h2>
+            <span class="muted">{{ businesses | length }} ranked</span>
+        </div>
+        {% for b in businesses %}
+            <div class="lb-row">
+                <div class="lb-left">
+                    <span class="rank-badge {{ 'rank-' ~ b.rank if b.rank in [1, 2, 3] else '' }}" aria-label="Rank {{ b.rank }}">#{{ b.rank }}</span>
+                    <div class="lb-info">
+                        <div class="lb-name">
+                            {% if current_user %}
+                                <a href="/businesses/{{ b.user_id }}">{{ b.display_name }}</a>
+                            {% else %}
+                                <strong>{{ b.display_name }}</strong>
+                            {% endif %}
+                            {% if b.verified %}<span class="badge verified">Verified</span>{% endif %}
+                        </div>
+                        {% if b.city %}<div class="lb-sub">{{ b.city }}</div>{% endif %}
+                        <div class="chips tags">
+                            <span class="tag {{ 'hit' if b.open_count else '' }}">{{ b.open_count }} open {{ "task" if b.open_count == 1 else "tasks" }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="lb-stats">
+                    <span class="lb-total">{{ b.total_done }}</span>
+                    <span class="lb-breakdown">{{ b.finalized_count }} finalized · {{ b.completed_count }} completed</span>
+                </div>
+            </div>
+        {% else %}
+            <p class="muted">No ranked businesses yet{% if verified_only %} under the verified filter{% endif %}.</p>
+        {% endfor %}
+    </section>
+</div>
+
+{% if not current_user %}
+<div class="panel lb-cta">
+    <div>
+        <h3 style="margin-bottom:4px">Want to view full profiles or climb the ranks?</h3>
+        <p class="muted" style="margin:0">Create a free account to browse verified students, post tasks, and start completing work.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-small" href="/signup">Sign up</a>
+        <a class="btn btn-light btn-small" href="/login">Log in</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

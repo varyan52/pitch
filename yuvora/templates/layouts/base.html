@@ -1,0 +1,212 @@
+{% set student_fx = current_user is defined and current_user is not none and current_user.role == "student" %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>
+        // Set the theme before the page is drawn, so there is no white flash
+        (function () {
+            var saved;
+            try { saved = localStorage.getItem("theme"); } catch (e) {}
+            var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+            document.documentElement.dataset.theme = dark ? "dark" : "light";
+            {% if student_fx %}
+            var motion;
+            try { motion = localStorage.getItem("motion"); } catch (e) {}
+            // "still" is only for people whose computer asks for no animation and who never chose here
+            if (!motion && matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.dataset.still = "yes";
+            document.documentElement.dataset.motion = motion || "off";
+            {% endif %}
+        })();
+    </script>
+    <title>{% block title %}Yuvora — Your time deserves to earn{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:opsz,wght@9..40,400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset_url('css/yuvora.css') }}">
+    {% block style %}{% endblock %}
+</head>
+<body>
+    {% if student_fx %}<div class="progress" aria-hidden="true"></div>{% endif %}
+    <header class="nav">
+        <div class="wrap">
+            <a class="logo" href="/"><span>Y</span>Yuvora</a>
+            {% if not current_user or current_user.role != "business" %}<a class="link" href="/explore">Explore</a>{% endif %}
+            {% if current_user and current_user.role == "business" %}<a class="link" href="/post-task">Post a task</a>{% endif %}
+            <a class="link" href="/leaderboard">Leaderboard</a>
+            {% if current_user %}
+                <a class="link" href="/talent">{{ "Students" if current_user.role == "business" else "Talent" }}</a>
+                <a class="link" href="/payments">Payments</a>
+                <a class="link" href="/dashboard">Dashboard{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
+            {% endif %}
+            <a class="link" href="/about">About</a>
+            {% if student_fx %}<button class="btn btn-light btn-small" type="button" id="motion"></button>{% endif %}
+            <button class="theme" type="button" id="theme" aria-label="Switch light or dark mode"></button>
+            {% if current_user %}
+                <a class="who" href="/dashboard#profile" title="{{ current_user.name }}: my profile" aria-label="My profile"><span class="avatar">{{ current_user.name[:1] | upper }}</span></a>
+                <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-light btn-small" type="submit">Log out</button></form>
+            {% else %}
+                <a class="link" href="/login">Log in</a>
+                <a class="btn btn-small" href="/signup">Sign up</a>
+            {% endif %}
+        </div>
+    </header>
+    <main class="wrap">{% block content %}{% endblock %}</main>
+    <footer>
+        <div class="wrap">
+            <div class="foot-row">
+                <span>Yuvora: flexible paid tasks for students, quick help for businesses.</span>
+                <nav class="foot-links" aria-label="Footer navigation">
+                    {% if not current_user or current_user.role != "business" %}<a href="/explore">Explore tasks</a>{% else %}<a href="/talent">Find students</a>{% endif %}
+                    <a href="/leaderboard">Leaderboard</a>
+                    <a href="/about">How it works</a>
+                    <a href="/faq">Questions</a>
+                    {% if current_user %}<a href="/account">Account</a>{% endif %}
+                </nav>
+            </div>
+            <div class="foot-row foot-legal">
+                <span>&copy; Yuvora</span>
+                <nav class="foot-links" aria-label="Legal and support">
+                    <a href="/privacy">Privacy Policy</a>
+                    <a href="/terms">Terms of Service</a>
+                    <a href="/refunds">Refund Policy</a>
+                    <a href="/contact">Contact &amp; Grievance</a>
+                </nav>
+            </div>
+        </div>
+    </footer>
+<script>
+(function () {
+    var root = document.documentElement, toggle = document.getElementById("theme");
+    {% if student_fx %}
+    var calm = root.dataset.still === "yes";
+    {% endif %}
+
+    // Light / dark button
+    if (toggle) {
+        function icon() { toggle.textContent = root.dataset.theme === "dark" ? "\u2600" : "\u263E"; }
+        icon();
+        toggle.addEventListener("click", function () {
+            function swap() {
+                root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+                try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+                icon();
+            }
+            {% if student_fx %}
+            if (calm || !document.startViewTransition) return swap();
+            var box = toggle.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+            document.startViewTransition(swap).ready.then(function () {
+                root.animate({ clipPath: ["circle(0 at " + x + "px " + y + "px)", "circle(150% at " + x + "px " + y + "px)"] },
+                             { duration: 600, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" });
+            });
+            {% else %}
+            swap();
+            {% endif %}
+        });
+    }
+    {% if student_fx %}
+    if (calm) return;
+
+    // Rainbow bar showing how far you have scrolled
+    var bar = document.querySelector(".progress");
+    if (bar) {
+        addEventListener("scroll", function () {
+            var room = root.scrollHeight - innerHeight;
+            bar.style.transform = "scaleX(" + (room > 0 ? scrollY / room : 0) + ")";
+        }, { passive: true });
+    }
+
+    // Sparkles follow the mouse over the top bar and the hero
+    var last = 0;
+    document.addEventListener("pointermove", function (e) {
+        if (e.timeStamp - last < 70 || !e.target.closest(".tile.star, .nav")) return;
+        last = e.timeStamp;
+        var s = document.createElement("span");
+        s.className = "spark"; s.textContent = "\u2726";
+        s.style.cssText = "left:" + e.clientX + "px;top:" + e.clientY + "px;color:" + "var(" + ["--gold", "--pink", "--mint"][Math.floor(Math.random() * 3)] + ")";
+        document.body.appendChild(s);
+        s.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "translateY(34px) rotate(180deg) scale(.2)" }], 700).onfinish = function () { s.remove(); };
+    });
+
+    // Buttons lean towards the mouse
+    document.querySelectorAll(".btn").forEach(function (b) {
+        b.addEventListener("pointermove", function (e) {
+            var r = b.getBoundingClientRect();
+            b.style.translate = (e.clientX - r.left - r.width / 2) * .15 + "px " + (e.clientY - r.top - r.height / 2) * .25 + "px";
+        });
+        b.addEventListener("pointerleave", function () { b.style.translate = ""; });
+    });
+
+    // Panels pop in as you scroll, with a soft light under the mouse
+    var seen = new IntersectionObserver(function (list) {
+        list.forEach(function (x) {
+            if (!x.isIntersecting) return;
+            x.target.classList.add("shown"); x.target.classList.remove("reveal"); seen.unobserve(x.target);
+        });
+    });
+    document.querySelectorAll(".panel, .tile").forEach(function (p) {
+        p.classList.add("reveal"); seen.observe(p);
+        p.addEventListener("pointermove", function (e) {
+            var r = p.getBoundingClientRect();
+            p.style.setProperty("--x", e.clientX - r.left + "px");
+            p.style.setProperty("--y", e.clientY - r.top + "px");
+        });
+    });
+
+    // Ripple wherever you click a button, filter or task
+    document.addEventListener("pointerdown", function (e) {
+        var el = e.target.closest(".btn, a.tile, .pill");
+        if (!el) return;
+        var box = el.getBoundingClientRect(), size = Math.max(box.width, box.height) * 2.2;
+        var dot = document.createElement("span");
+        dot.className = "ripple";
+        dot.style.cssText = "width:" + size + "px;height:" + size + "px;left:" + (e.clientX - box.left - size / 2) + "px;top:" + (e.clientY - box.top - size / 2) + "px";
+        el.appendChild(dot);
+        setTimeout(function () { dot.remove(); }, 650);
+    });
+
+    // Task tiles tilt towards the mouse
+    document.querySelectorAll("a.tile").forEach(function (t) {
+        t.addEventListener("pointermove", function (e) {
+            var r = t.getBoundingClientRect();
+            t.style.transform = "perspective(700px) rotateY(" + ((e.clientX - r.left) / r.width - .5) * 6 + "deg) rotateX(" + (.5 - (e.clientY - r.top) / r.height) * 6 + "deg)";
+        });
+        t.addEventListener("pointerleave", function () { t.style.transform = ""; });
+    });
+
+    // Numbers count up
+    document.querySelectorAll("[data-count]").forEach(function (el) {
+        var total = +el.dataset.count, start;
+        requestAnimationFrame(function tick(now) {
+            start = start || now;
+            var done = Math.max(0, Math.min((now - start) / 1100, 1));
+            el.textContent = (el.dataset.unit || "") + Math.round(total * (1 - Math.pow(1 - done, 3))).toLocaleString("en-US");
+            if (done < 1) requestAnimationFrame(tick);
+        });
+    });
+
+    // Confetti for anything marked data-party
+    document.addEventListener("click", function (e) {
+        if (!e.target.closest("[data-party]")) return;
+        var style = getComputedStyle(root), colours = ["--gold", "--pink", "--mint", "--accent"].map(function (v) { return style.getPropertyValue(v); });
+        for (var i = 0; i < 70; i++) {
+            var bit = document.createElement("i");
+            bit.className = "confetti";
+            bit.style.cssText = "left:" + e.clientX + "px;top:" + e.clientY + "px;background:" + colours[i % 4];
+            document.body.appendChild(bit);
+            var x = (Math.random() - .5) * 520, y = -80 - Math.random() * 240;
+            bit.animate([{ transform: "none", opacity: 1 },
+                         { transform: "translate(" + x * .6 + "px," + y + "px) rotate(300deg)", opacity: 1, offset: .4 },
+                         { transform: "translate(" + x + "px," + (y + 500) + "px) rotate(900deg)", opacity: 0 }],
+                        { duration: 1100 + Math.random() * 600, easing: "cubic-bezier(.2,.6,.4,1)" })
+               .onfinish = function () { this.effect.target.remove(); };
+        }
+    });
+    {% endif %}
+})();
+</script>
+{% block script %}{% endblock %}
+{% if student_fx %}{% include "partials/_motion.html" %}{% endif %}
+</body>
+</html>

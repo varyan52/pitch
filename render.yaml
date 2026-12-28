@@ -30,8 +30,15 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      # Set "true" once Razorpay Route KYC is active for live on_hold linked-account transfers
+      - key: RAZORPAY_ROUTE_ENABLED
+        value: "false"
+      # 48h ghosting-protection auto-release window for submitted remote tasks
+      - key: ESCROW_AUTO_RELEASE_HOURS
+        value: "48"
+      # Yuvora's 16.7% escrow platform commission (student receives 83.3%)
       - key: FINDER_FEE_PERCENT
-        value: "10"
+        value: "16.7"
       - key: MIN_FINDER_FEE_PAISE
         value: "100"
       - key: OTP_TTL_MINUTES
@@ -44,5 +51,9 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"
       - key: PYTHON_VERSION
         value: "3.12.10"

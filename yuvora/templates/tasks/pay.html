@@ -1,0 +1,202 @@
+{% extends "layouts/base.html" %}
+{% block title %}Fund Task Escrow — Yuvora{% endblock %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% block content %}
+{% set gross = escrow.gross_paise if escrow is defined and escrow else task.budget_paise %}
+{% set stu_payout = escrow.student_payout_paise if escrow is defined and escrow else (task.budget_paise - fee_paise) %}
+{% set plat_fee = escrow.platform_fee_paise if escrow is defined and escrow else fee_paise %}
+{% set stu_pct = escrow.student_percent_str if escrow is defined and escrow else (student_percent_str or "83.3") %}
+{% set fee_pct = escrow.fee_percent_str if escrow is defined and escrow else (fee_percent_str or fee_percent or "16.7") %}
+{% set win_hrs = auto_release_window_hours if auto_release_window_hours is defined and auto_release_window_hours else 48 %}
+{% set e_status = escrow_pay.escrow_status if (escrow_pay is defined and escrow_pay) else ("held" if unlocked else "unfunded") %}
+
+<p><a href="/payments">Back to payments</a></p>
+<div class="bento">
+    <section class="tile star w4 flex">
+        <h1>{% if unlocked %}{{ "Escrow released" if e_status == "released" else "Escrow frozen — dispute" if e_status == "disputed" else "Escrow refunded" if e_status == "refunded" else "Escrow funded" }}{% else %}Fund Task Escrow{% endif %}</h1>
+        <p style="margin:0">{{ task.title }} · {% for s in students %}{{ s.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        <div>
+            <span class="big" style="color:#ffd65a">{{ gross | rupees }}</span>
+            <p class="muted" style="margin:4px 0 0">100% upfront escrow via Razorpay Route · {{ stu_pct }}% held for student · {{ fee_pct }}% Yuvora commission</p>
+        </div>
+    </section>
+
+    <div class="panel w4">
+        <h2>Escrow breakdown &amp; protection</h2>
+        <div class="item">
+            <div><strong>Upfront escrow deposit (100% paid now)</strong><div class="muted">Locked securely via Razorpay Route — unlocks match contact &amp; completion workflows</div></div>
+            <strong>{{ gross | rupees }}</strong>
+        </div>
+        <div class="item">
+            <div><strong>Student payout ({{ stu_pct }}%)</strong><div class="muted">Held in escrow and released only upon verified completion</div></div>
+            <strong>{{ stu_payout | rupees }}</strong>
+        </div>
+        <div class="item">
+            <div><strong>Yuvora platform commission ({{ fee_pct }}%)</strong><div class="muted">Covers escrow protection, verification, and dispute arbitration</div></div>
+            <strong>{{ plat_fee | rupees }}</strong>
+        </div>
+        <p class="note" style="margin:12px 0 0"><strong>Escrow &amp; Ghosting Guardrails:</strong> Funds remain locked until on-site <strong>6-digit Student OTP verification</strong> OR <strong>business approval</strong> of remote work (with an automatic <strong>{{ win_hrs }}-hour</strong> release window after remote submission if no revision or dispute is raised). Either party can freeze locked escrow by opening a dispute for Yuvora Admin arbitration.</p>
+    </div>
+
+    {% if unlocked %}
+    <div class="panel w4 escrow-banner {{ 'escrow-released' if e_status == 'released' else 'escrow-disputed' if e_status == 'disputed' else 'escrow-refunded' if e_status == 'refunded' else 'escrow-held' }}">
+        <div class="escrow-banner-head">
+            <h3>
+                {% if e_status == "released" %}
+                    <span class="badge-escrow released">Escrow Released</span>
+                {% elif e_status == "disputed" %}
+                    <span class="badge-dispute">Escrow Frozen — Open Dispute</span>
+                {% elif e_status == "refunded" %}
+                    <span class="badge-escrow refunded">Escrow Refunded</span>
+                {% else %}
+                    <span class="badge-escrow">Funds Locked in Escrow</span>
+                {% endif %}
+            </h3>
+            <strong>{{ gross | rupees }}</strong>
+        </div>
+        {% if e_status == "released" %}
+            <p>Escrow has been settled: <strong>{{ stu_payout | rupees }}</strong> ({{ stu_pct }}%) released to the student and <strong>{{ plat_fee | rupees }}</strong> ({{ fee_pct }}%) retained as Yuvora commission.</p>
+        {% elif e_status == "disputed" %}
+            <p>Escrow is currently frozen due to an open dispute. Payout and auto-release are paused pending Yuvora Admin arbitration.</p>
+        {% elif e_status == "refunded" %}
+            <p>This escrow deposit was refunded to the business after admin resolution.</p>
+        {% else %}
+            <p><strong>{{ gross | rupees }}</strong> is locked in Yuvora Escrow (<strong>{{ stu_payout | rupees }}</strong> held for the student). Next step: approve submitted work &amp; release escrow or generate the 6-digit on-site completion OTP on the task page.</p>
+        {% endif %}
+        <a class="btn" href="/tasks/{{ task.id }}/view">Back to the task</a>
+    </div>
+    {% elif upi_waiting %}
+    <div class="panel w4 escrow-banner escrow-pending">
+        <p><span class="badge review">Waiting for confirmation</span></p>
+        <p>An admin is verifying your <strong>{{ gross | rupees }}</strong> UPI escrow deposit (UTR {{ upi_waiting.razorpay_payment_id }}). Once verified, escrow locks automatically and your match unlocks.</p>
+    </div>
+    {% else %}
+    {% if razorpay_ready %}
+    <div class="panel {{ 'w2' if upi else 'w4' }}">
+        <h2>Razorpay Escrow Checkout</h2>
+        <p class="muted">Cards, netbanking, wallets, and UPI. Deposits <strong>{{ gross | rupees }}</strong> (100% of task budget) into Yuvora Escrow via Razorpay Route and unlocks the match automatically.</p>
+        {% if test_mode %}<p class="note">Test mode: pick Netbanking, then Success. No real money moves.</p>{% endif %}
+        <button id="pay-btn" class="btn btn-wide" type="button">Deposit {{ gross | rupees }} into Escrow with Razorpay</button>
+        <p id="pay-status" class="muted" role="status" aria-live="polite" style="margin-top:10px"></p>
+    </div>
+    {% elif not upi %}
+    <div class="panel w4">
+        <h2>Escrow Checkout</h2>
+        <p class="note">Online Razorpay escrow checkout is temporarily unavailable. Please try again shortly or contact support.</p>
+    </div>
+    {% else %}
+    <div class="panel w2">
+        <h2>Razorpay Escrow Checkout</h2>
+        <p class="note">Online Razorpay escrow checkout is temporarily unavailable. Please try again shortly or use UPI escrow below.</p>
+    </div>
+    {% endif %}
+    {% if upi %}
+    <div class="panel w2">
+        <h2>UPI Escrow Deposit</h2>
+        <p class="muted">1. Scan and deposit <strong>{{ gross | rupees }}</strong> (100% upfront task escrow) to Yuvora. Funds stay locked until verified completion.</p>
+        <div class="upi-panel" style="margin-bottom:14px">
+            <div class="qr" role="img" aria-label="UPI QR code for task escrow deposit">{{ upi.qr | safe }}</div>
+            <p class="muted" style="margin:6px 0 0">Depositing to {{ upi.name }} ({{ upi.id }}). <a href="{{ upi.link }}">Open UPI app</a> on a phone.</p>
+        </div>
+        <form method="post" action="/tasks/{{ task.id }}/upi-payment">
+            {{ csrf() }}
+            <label>2. Enter the 12-digit UTR<input name="utr" inputmode="numeric" pattern="[0-9 ]{12,15}" maxlength="15" required></label>
+            <button class="btn btn-wide" type="submit">Send escrow deposit for confirmation</button>
+        </form>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+{% block script %}
+{% if razorpay_ready and not unlocked and not upi_waiting %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function () {
+    var button = document.getElementById("pay-btn");
+    var status = document.getElementById("pay-status");
+    if (!button || !status) return;
+    var csrf = {{ csrf_token | tojson }};
+    var orderDesc = {{ ("Escrow deposit: " ~ task.title) | tojson }};
+
+    function fail(message) {
+        status.textContent = message;
+        button.disabled = false;
+    }
+
+    function sendPost(url, body, onDone) {
+        if (window.fetch) {
+            window.fetch(url, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "X-CSRF-Token": csrf, "Accept": "application/json" },
+                body: body || null
+            }).then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    onDone(null, res.ok, data);
+                });
+            }).catch(function (err) {
+                onDone(err || new Error("Network error"), false, {});
+            });
+            return;
+        }
+        try {
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", url, true);
+            xhr.withCredentials = true;
+            xhr.setRequestHeader("X-CSRF-Token", csrf);
+            xhr.setRequestHeader("Accept", "application/json");
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== 4) return;
+                var data = {};
+                try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
+                onDone(null, xhr.status >= 200 && xhr.status < 300, data);
+            };
+            xhr.onerror = function () { onDone(new Error("Network error"), false, {}); };
+            xhr.send(body || null);
+        } catch (err) {
+            onDone(err, false, {});
+        }
+    }
+
+    button.onclick = function () {
+        if (!window.Razorpay) return fail("Razorpay did not load. Check your internet and refresh.");
+        button.disabled = true;
+        status.textContent = "Creating your escrow order…";
+        sendPost("/tasks/{{ task.id }}/create-payment-order", null, function (err, ok, data) {
+            if (err) return fail("Network error while starting escrow checkout. Please try again.");
+            if (!ok || !data || !data.order_id) return fail((data && data.detail) || "Could not start escrow checkout.");
+            var checkout = new Razorpay({
+                key: data.key_id,
+                amount: data.amount,
+                currency: data.currency,
+                order_id: data.order_id,
+                name: "Yuvora Escrow",
+                description: orderDesc,
+                prefill: { name: data.name, email: data.email },
+                modal: { ondismiss: function () { fail("Payment window closed. Nothing was charged."); } },
+                handler: function (reply) {
+                    status.textContent = "Verifying escrow deposit…";
+                    var form = new FormData();
+                    var keys = Object.keys(reply || {});
+                    for (var i = 0; i < keys.length; i++) {
+                        form.append(keys[i], reply[keys[i]]);
+                    }
+                    sendPost("/payments/verify", form, function (vErr, vOk) {
+                        if (vErr) return fail("Network error while verifying deposit. Note this ID: " + reply.razorpay_payment_id);
+                        if (vOk) location.href = "/tasks/{{ task.id }}/view?done=paid";
+                        else fail("We could not confirm the deposit. Note this ID: " + reply.razorpay_payment_id);
+                    });
+                }
+            });
+            checkout.on("payment.failed", function (e) {
+                var msg = (e && e.error && e.error.description) ? e.error.description : "Transaction declined";
+                fail("Payment failed: " + msg);
+            });
+            checkout.open();
+        });
+    };
+})();
+</script>
+{% endif %}
+{% endblock %}

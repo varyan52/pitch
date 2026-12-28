@@ -10,24 +10,37 @@ _BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(_BASE_DIR / ".env", override=False)
 load_dotenv(_BASE_DIR.parent / ".env", override=False)
 
-import actions  # noqa: E402
-import api  # noqa: E402
-import auth  # noqa: E402
-import dashboard  # noqa: E402
-import pages  # noqa: E402
-import payments  # noqa: E402
-from database import ensure_schema, get_db  # noqa: E402
+from app.core.database import ensure_schema, get_db  # noqa: E402
+from app.core.security import IS_PRODUCTION, SECRET_KEY, SECURE_COOKIES  # noqa: E402
+from app.core.web import page  # noqa: E402
+from app.routers import actions, api, auth, dashboard, pages, payments  # noqa: E402
 from fastapi import Depends, FastAPI, Request, Response  # noqa: E402
 from fastapi.exception_handlers import http_exception_handler  # noqa: E402
-from security import IS_PRODUCTION, SECRET_KEY, SECURE_COOKIES  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 from starlette.exceptions import HTTPException  # noqa: E402
+from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
 from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
-from web import page  # noqa: E402
-
 
 logger = logging.getLogger("uvicorn.error")
+
+
+class CachedStaticFiles(StaticFiles):
+    """Serve versioned static assets with immutable caching, unversioned with 1h cache."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            query = (scope.get("query_string") or b"").decode("latin-1")
+            has_version = any(
+                part.startswith("v=") and len(part) > 2 for part in query.split("&")
+            )
+            if has_version:
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
 
 
 @asynccontextmanager
@@ -83,6 +96,10 @@ app.add_middleware(
     https_only=SECURE_COOKIES,
     same_site="lax",
 )
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
+app.mount("/static", CachedStaticFiles(directory=str(_BASE_DIR / "static")), name="static")
+
 for module in (auth, pages, actions, dashboard, payments, api):
     app.include_router(module.router)
 
@@ -91,7 +108,9 @@ for module in (auth, pages, actions, dashboard, payments, api):
 async def friendly_errors(request: Request, exc: HTTPException):
     """People in a browser get a readable page; scripts and the API get JSON."""
     if "text/html" in request.headers.get("accept", ""):
-        resp = page(request, "error.html", exc.status_code, code=exc.status_code, message=exc.detail)
+        resp = page(
+            request, "public/error.html", exc.status_code, code=exc.status_code, message=exc.detail
+        )
         if exc.headers:
             for key, value in exc.headers.items():
                 resp.headers[key] = value

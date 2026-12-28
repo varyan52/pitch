@@ -1,9 +1,0 @@
-{% for q, a in [
-    ("Who can apply to tasks?", "Anyone with a student account. Verified profiles also appear in the student list that businesses browse."),
-    ("How do I get verified?", "Fill in your profile and add a link to your college ID. An admin checks it and approves or rejects it."),
-    ("How do payments work on Yuvora?", "Yuvora is non-escrow and never holds student wages. After accepting a student, the business pays Yuvora a small platform finder's fee via Razorpay or UPI QR to unlock the match and contact details. The task budget itself is paid directly from the business to the student off-platform."),
-    ("How does a task get finalized?", "After paying the student directly off-platform, the business generates a 6-digit on-site completion OTP on the task page. Once the student enters that OTP, the task is marked finalized."),
-    ("When are contact details shared?", "Only after a business accepts a student and pays the platform finder's fee to unlock the match."),
-    ("Can a task be edited or cancelled?", "Yes, as long as no student has been accepted, the match has not been unlocked, and no payment has been made.")] %}
-<details class="faq"><summary>{{ q }}</summary><p>{{ a }}</p></details>
-{% endfor %}

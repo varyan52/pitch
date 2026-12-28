@@ -1,0 +1,215 @@
+{% extends "dashboard/dash.html" %}
+
+{% macro decide(kind, id) %}
+<form class="actions" method="post" action="/dashboard/verify/{{ kind }}/{{ id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-small" name="decision" value="verified">Approve</button>
+    <button class="btn btn-light btn-small" name="decision" value="rejected">Reject</button>
+</form>
+{% endmacro %}
+
+{% block tabs %}
+{% set checks = upi_checks if upi_checks is defined else (payments | selectattr("0.status", "equalto", "review") | list) %}
+{% if checks %}
+<div class="panel" style="margin-bottom:16px">
+    <h2>UPI Escrow funding to check</h2>
+    <p class="muted">Approve only after you see the full escrow deposit amount and UTR in the bank or UPI app. Approving locks escrow funds and unlocks the match.</p>
+    {% for p, t in checks %}
+    <div class="item">
+        <div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ p.amount_paise | rupees }} UPI escrow deposit · UTR {{ p.razorpay_payment_id or "" }}</div></div>
+        <div class="actions">
+            {% for decision, text in [("approve", "Money received"), ("reject", "Not found")] %}
+            <form method="post" action="/payments/upi/{{ p.id }}/{{ decision }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-small {{ 'btn-light' if decision == 'reject' }}" type="submit">{{ text }}</button></form>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+<div class="bento">
+    {% for label, value, unit in stats %}
+        <div class="tile {{ ['tint-b', 'tint-c', 'tint-a', 'tint-d'][loop.index0] }} flex"><span class="muted">{{ label }}</span><span class="big" data-count="{{ value }}" data-unit="{{ unit }}">{{ value }}</span></div>
+    {% endfor %}
+    <div class="tile {{ 'tint-c' if (open_dispute_count | default(0)) > 0 else 'tint-a' }} flex">
+        <span class="muted">Open Disputes</span>
+        <span class="big">{{ open_dispute_count | default(0) }}</span>
+        <span class="muted">{% if (open_dispute_count | default(0)) > 0 %}<a href="#disputes"><strong>Action required &rarr;</strong></a>{% else %}<a href="#disputes">No open disputes</a>{% endif %}</span>
+    </div>
+    <div class="tile tint-d flex w2">
+        <span class="muted">Held in Escrow</span>
+        <span class="big">{{ (held_escrow_total_paise | default(0)) | rupees }}</span>
+        <span class="muted">{{ held_escrow_count | default(0) }} active escrow {{ "hold" if (held_escrow_count | default(0)) == 1 else "holds" }} · {{ student_percent_str | default("83.3") }}% student / {{ fee_percent_str | default("16.7") }}% commission</span>
+    </div>
+    <div class="tile tint-b flex">
+        <span class="muted">Due Auto-Releases</span>
+        <span class="big">{{ due_auto_release_count | default(0) }}</span>
+        <span class="muted"><a href="#disputes">48h remote window</a></span>
+    </div>
+</div>
+<section class="tab" data-tab="Verifications">
+    <div class="bento">
+        <div class="panel w2">
+            <h2>Students waiting</h2>
+            {% for p, u in students %}
+                <div class="item">
+                    <div style="flex:1;min-width:200px">
+                        <a href="/students/{{ u.id }}"><strong>{{ u.name }}</strong></a>
+                        <div class="muted">{{ u.email }}<br>{{ p.college_name }}, {{ p.degree_or_stream }}, {{ p.graduation_year }}</div>
+                        <div class="ai-meta">
+                            {% if p.id_proof_url and p.id_proof_url.lower().startswith(("http://", "https://")) %}
+                                <a href="{{ p.id_proof_url }}" target="_blank" rel="noopener noreferrer">View ID proof</a>
+                            {% elif p.id_proof_url and p.id_proof_url.startswith("uploaded://") %}
+                                <span class="muted">ID file uploaded</span>
+                            {% else %}
+                                <span class="muted">No ID proof added</span>
+                            {% endif %}
+                            {% if p.ai_id_status == "likely_valid" %}
+                                <span class="badge verified" title="{{ p.ai_id_notes or '' }}">AI: Likely valid{% if p.ai_id_confidence is not none %} {{ p.ai_id_confidence }}%{% endif %}</span>
+                            {% elif p.ai_id_status == "needs_review" %}
+                                <span class="badge pending" title="{{ p.ai_id_notes or '' }}">AI: Needs review{% if p.ai_id_confidence is not none %} {{ p.ai_id_confidence }}%{% endif %}</span>
+                            {% elif p.ai_id_status == "suspicious" %}
+                                <span class="badge rejected" title="{{ p.ai_id_notes or '' }}">AI: Flagged{% if p.ai_id_confidence is not none %} {{ p.ai_id_confidence }}%{% endif %}</span>
+                            {% else %}
+                                <span class="badge">AI: Not checked</span>
+                            {% endif %}
+                        </div>
+                        {% if p.ai_id_notes %}<div class="muted" style="font-size:12.5px;margin-top:4px">{{ p.ai_id_notes }}</div>{% endif %}
+                    </div>
+                    <div class="actions" style="gap:8px">
+                        <form method="post" action="/admin/students/{{ u.id }}/ai-verify" style="margin:0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button class="btn btn-light btn-small" type="submit">Run AI Check</button>
+                        </form>
+                        {{ decide("student", u.id) }}
+                    </div>
+                </div>
+            {% else %}<p class="muted">All caught up.</p>{% endfor %}
+        </div>
+        <div class="panel w2">
+            <h2>Businesses waiting</h2>
+            {% for p, u in businesses %}
+                <div class="item">
+                    <div><a href="/businesses/{{ u.id }}"><strong>{{ p.display_name }}</strong></a><div class="muted">{{ u.email }}<br>{{ p.city }}, {{ p.state }}<br>GST/Reg: {{ p.gst_or_reg_number or "not given" }}</div></div>
+                    {{ decide("business", u.id) }}
+                </div>
+            {% else %}<p class="muted">All caught up.</p>{% endfor %}
+        </div>
+    </div>
+</section>
+<section id="disputes" class="tab" data-tab="Disputes{{ ' (' ~ open_dispute_count ~ ')' if (open_dispute_count | default(0)) > 0 else '' }}">
+    <div class="panel" style="margin-bottom:16px">
+        <div class="actions" style="justify-content:space-between;margin-bottom:12px">
+            <div>
+                <h2 style="margin-bottom:4px">Disputes &amp; Escrow Holds Dashboard</h2>
+                <p class="muted" style="margin:0">Review evidence on frozen escrow holds and enforce binding release, refund, or dismissal decisions.</p>
+            </div>
+            <form method="post" action="/admin/escrow/process-auto-releases" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-light btn-small" type="submit">Process due 48h auto-releases{% if (due_auto_release_count | default(0)) > 0 %} ({{ due_auto_release_count }}){% endif %}</button>
+            </form>
+        </div>
+
+        <h3>Open Disputes ({{ (open_disputes | default([])) | length }})</h3>
+        {% for d in (open_disputes | default([])) %}
+        <div class="dispute-card" style="padding:16px;margin-bottom:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)">
+            <div class="actions" style="justify-content:space-between;margin-bottom:8px">
+                <div>
+                    {% if d.task %}<a href="/tasks/{{ d.task.id }}/view"><strong>{{ d.task.title }}</strong></a>{% else %}<strong>Task #{{ d.dispute.task_id }}</strong>{% endif %}
+                    <div class="muted">
+                        Escrow: <strong>{{ d.breakdown.gross_paise | rupees }}</strong>
+                        ({{ student_percent_str | default("83.3") }}% student {{ d.breakdown.student_payout_paise | rupees }} · {{ fee_percent_str | default("16.7") }}% platform {{ d.breakdown.platform_fee_paise | rupees }})
+                    </div>
+                </div>
+                <div class="actions">
+                    <span class="badge rejected badge-dispute">{{ d.dispute.reason_category.replace("_", " ") }}</span>
+                    <span class="badge">{{ d.dispute.opened_by_role }}</span>
+                </div>
+            </div>
+            <div class="muted" style="margin-bottom:8px">
+                Opened by <strong>{{ d.opened_by_user.name if d.opened_by_user else ("User #" ~ d.dispute.opened_by_id) }}</strong>
+                {% if d.dispute.created_at %} on {{ d.dispute.created_at.strftime("%d %b %Y, %H:%M") }} UTC{% endif %}
+                {% if d.business_user %} · Business: <a href="/businesses/{{ d.business_user.id }}">{{ d.business_user.name }}</a>{% endif %}
+                {% if d.accepted_students %} · Student(s): {% for su in d.accepted_students %}<a href="/students/{{ su.id }}">{{ su.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+            </div>
+            <p style="white-space:pre-line;margin:8px 0">{{ d.dispute.description }}</p>
+            {% if d.dispute.evidence_url and d.dispute.evidence_url.lower().startswith(("http://", "https://")) %}
+                <p style="margin:6px 0 10px">Evidence: <a href="{{ d.dispute.evidence_url }}" target="_blank" rel="noopener noreferrer">{{ d.dispute.evidence_url }}</a></p>
+            {% endif %}
+            <form method="post" action="/admin/disputes/{{ d.dispute.id }}/resolve" style="margin-top:12px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label>Admin resolution notes (required, min 5 chars)
+                    <textarea name="resolution_notes" rows="2" required minlength="5" maxlength="1500" placeholder="Summarize evidence reviewed and reason for enforcement action..."></textarea>
+                </label>
+                <div class="actions">
+                    <button class="btn btn-small" type="submit" name="decision" value="release_student">Release Escrow to Student ({{ student_percent_str | default("83.3") }}%)</button>
+                    <button class="btn btn-gold btn-small" type="submit" name="decision" value="refund_business">Refund Escrow to Business (100%)</button>
+                    <button class="btn btn-light btn-small" type="submit" name="decision" value="dismiss">Dismiss Dispute &amp; Resume Escrow</button>
+                </div>
+            </form>
+        </div>
+        {% else %}
+            <p class="muted">No open disputes right now. All active escrow holds are clear.</p>
+        {% endfor %}
+    </div>
+
+    <div class="panel">
+        <h3>Resolved Disputes History ({{ (resolved_disputes | default([])) | length }})</h3>
+        {% for d in (resolved_disputes | default([])) %}
+        <div class="item">
+            <div style="flex:1;min-width:220px">
+                {% if d.task %}<a href="/tasks/{{ d.task.id }}/view">{{ d.task.title }}</a>{% else %}<strong>Task #{{ d.dispute.task_id }}</strong>{% endif %}
+                <span class="muted"> · {{ d.dispute.reason_category.replace("_", " ") }} · opened by {{ d.opened_by_user.name if d.opened_by_user else ("User #" ~ d.dispute.opened_by_id) }} ({{ d.dispute.opened_by_role }})</span>
+                {% if d.dispute.resolution_notes %}<div class="muted" style="margin-top:4px">Notes: {{ d.dispute.resolution_notes }}</div>{% endif %}
+            </div>
+            <div class="actions">
+                {% if d.dispute.status == "resolved_student" %}
+                    <span class="badge finalized badge-escrow">Released to Student</span>
+                {% elif d.dispute.status == "resolved_business" %}
+                    <span class="badge cancelled badge-escrow">Refunded to Business</span>
+                {% else %}
+                    <span class="badge">Dismissed</span>
+                {% endif %}
+                {% if d.dispute.resolved_at %}<span class="muted">{{ d.dispute.resolved_at.strftime("%d %b %Y, %H:%M") }} UTC</span>{% endif %}
+            </div>
+        </div>
+        {% else %}
+            <p class="muted">No resolved disputes yet.</p>
+        {% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Users">
+    <div class="panel"><h2>Users</h2>
+        {% for u in users %}<div class="item"><div>{% if u.role == "student" %}<a href="/students/{{ u.id }}">{{ u.name }}</a>{% elif u.role == "business" %}<a href="/businesses/{{ u.id }}">{{ u.name }}</a>{% else %}<strong>{{ u.name }}</strong>{% endif %}<div class="muted">{{ u.email }}</div></div><span class="badge">{{ u.role }}</span></div>{% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Tasks">
+    <div class="panel"><h2>Tasks</h2>
+        {% for t in tasks %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span><strong>{{ t.budget_paise | rupees }}</strong> <span class="badge {{ t.status }}">{{ STATUS[t.status] }}</span></span></div>{% else %}<p class="muted">No tasks yet.</p>{% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Payments">
+    <div class="panel"><h2>Payments &amp; Escrow</h2>
+        <p class="muted">Total platform commission collected: <strong>{{ finder_fee_total | rupees }}</strong> · Held in escrow: <strong>{{ (held_escrow_total_paise | default(0)) | rupees }}</strong></p>
+        {% for p, t in payments %}
+        {% set oid = p.razorpay_order_id or "" %}
+        <div class="item">
+            <div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ "UPI, UTR " ~ (p.razorpay_payment_id or "") if oid.startswith("upi_") else oid or "No order ID" }}{% if p.payment_type == "escrow" and p.escrow_status and p.escrow_status != "none" %} · Escrow: {{ p.escrow_status.replace("_", " ") }}{% endif %}</div></div>
+            <div class="actions"><span class="tag">{{ "Escrow" if p.payment_type == "escrow" else ("Legacy" if p.payment_type == "legacy" else "Finder's fee") }}</span><strong>{{ p.amount_paise | rupees }}</strong> <span class="badge {{ p.status }}">{{ "Waiting" if p.status == "review" else p.status }}</span></div>
+        </div>
+        {% else %}<p class="muted">No payments yet.</p>{% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="Activity">
+    <div class="bento">
+        <div class="panel w2">
+            <h2>Recent admin actions</h2>
+            {% for x in log %}<div class="item"><span>{{ x.action.replace("_", " ") }} ({{ x.target_type.replace("_", " ") }} #{{ x.target_id }})</span><span class="muted">{{ x.created_at.strftime("%d %b, %H:%M") }} UTC</span></div>{% else %}<p class="muted">No actions yet.</p>{% endfor %}
+        </div>
+        <div class="panel w2">
+            <h2>Tasks by status</h2>
+            {% set most = by_status | map(attribute=1) | max %}
+            {% for name, n in by_status %}<div class="bar"><span>{{ name }}</span><i style="width: {{ 100 * n / most if most else 0 }}%"></i><span>{{ n }}</span></div>{% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

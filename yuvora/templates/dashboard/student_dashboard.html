@@ -1,0 +1,305 @@
+{% extends "dashboard/dash.html" %}
+{% from "partials/_macros.html" import checklist_panel %}
+{% macro escrow_badge(t) %}
+    {% set ep = (escrow_by_task or {}).get(t.id) %}
+    {% if t.id in (open_dispute_task_ids or []) or (ep and ep.escrow_status == "disputed") %}
+        <span class="badge rejected badge-dispute">Disputed / Frozen</span>
+    {% elif ep and ep.escrow_status == "held" %}
+        <span class="badge unlocked badge-escrow">Held in Escrow</span>
+    {% elif ep and ep.escrow_status == "released" %}
+        <span class="badge finalized badge-escrow">Released</span>
+    {% elif ep and ep.escrow_status == "refunded" %}
+        <span class="badge cancelled badge-escrow">Refunded</span>
+    {% endif %}
+{% endmacro %}
+{% block tabs %}
+<section class="tab" data-tab="Overview">
+    <div class="bento">
+        <div class="tile star w2 h2 flex">
+            {% if active %}
+                <p class="muted">Your current task</p>
+                <h2>{{ active[0].title }}</h2>
+                <p><span class="badge {{ active[0].status }}">{{ STATUS[active[0].status] }}</span> {{ escrow_badge(active[0]) }} &nbsp; {{ active[0].budget_paise | rupees }}</p>
+                <div><a class="btn btn-gold" href="/tasks/{{ active[0].id }}/view">Open task</a></div>
+            {% else %}
+                <h2>No task in progress</h2>
+                <p>Apply to a few tasks that match your skills.</p>
+                <div><a class="btn btn-gold" href="/explore">Find a task</a></div>
+            {% endif %}
+        </div>
+        {% for label, value, unit in stats %}
+            <div class="tile {{ ['tint-b', 'tint-c', 'tint-a', 'tint-d'][loop.index0] }} flex"><span class="muted">{{ label }}</span><span class="big" data-count="{{ value }}" data-unit="{{ unit }}">{{ unit }}{{ "{:,}".format(value) }}</span></div>
+        {% endfor %}
+        <div class="panel w2 h2">
+            <h3>Recommended for you</h3>
+            {% for t in recommended %}
+                <div class="item"><div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ category(t) }}</div></div><strong>{{ t.budget_paise | rupees }}</strong></div>
+            {% else %}<p class="muted">No new tasks right now.</p>{% endfor %}
+        </div>
+        <div class="panel h2" style="text-align:center">
+            <h3>Profile strength</h3>
+            <div class="ring" style="--to: {{ complete }}"><b>{{ complete }}%</b></div>
+            <p class="muted" style="margin-top:12px">{% if profile %}Verification: <span class="badge {{ profile.verification_status }}">{{ profile.verification_status }}</span>{% if profile.ai_id_status %}<br><span class="badge {{ 'verified' if profile.ai_id_status == 'likely_valid' else ('rejected' if profile.ai_id_status == 'suspicious' else 'pending') }}" style="margin-top:6px">AI ID: {{ 'Likely valid' if profile.ai_id_status == 'likely_valid' else ('Flagged' if profile.ai_id_status == 'suspicious' else 'Needs review') }}{% if profile.ai_id_confidence is not none %} {{ profile.ai_id_confidence }}%{% endif %}</span>{% endif %}<br><a href="/students/{{ current_user.id }}">View my public profile</a>{% else %}Fill in the My profile tab to get verified.{% endif %}</p>
+        </div>
+        <div class="panel h2">{% include "partials/_updates.html" %}</div>
+        {{ checklist_panel(checklist) }}
+        <div class="panel">
+            <h3>My applications</h3>
+            {% set most = pipeline | map(attribute=1) | max %}
+            {% for name, n in pipeline %}<div class="bar"><span>{{ name }}</span><i style="width: {{ 100 * n / most if most else 0 }}%"></i><span>{{ n }}</span></div>{% endfor %}
+        </div>
+        <div class="panel">
+            <h3>Deadlines</h3>
+            {% for d, t in deadlines %}<div class="item"><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><span class="muted">{{ d.due }}</span></div>{% else %}<p class="muted">Nothing due.</p>{% endfor %}
+        </div>
+    </div>
+</section>
+<section class="tab" data-tab="My work">
+    <div class="bento">
+        {% for heading, wanted in [("Active", "active"), ("Applied", "applied"), ("Completed", "completed")] %}
+        <div class="panel {{ 'w4' if loop.last else 'w2' }}">
+            <h3>{{ heading }}</h3>
+            {% set ns = namespace(found=false) %}
+            {% for a, t in rows %}
+                {% set group = "completed" if a.status == "accepted" and t.status in ["completed", "finalized"] else "active" if a.status == "accepted" else "applied" %}
+                {% if group == wanted %}
+                    {% set ns.found = true %}
+                    <div class="item">
+                        <div>
+                            <a href="/tasks/{{ t.id }}/view">{{ t.title }}</a>
+                            <div class="muted">{{ t.budget_paise | rupees }} budget · {{ student_percent_str | default("83.3") }}% escrow payout on completion</div>
+                        </div>
+                        <div class="actions">
+                            {{ escrow_badge(t) }}
+                            <span class="badge {{ a.status if wanted == 'applied' else t.status }}">{{ a.status if wanted == "applied" else STATUS[t.status] }}</span>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+            {% if not ns.found %}<p class="muted">Nothing here yet.</p>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+<section class="tab" data-tab="My profile">
+    <div class="panel">
+        <h2>My profile</h2>
+        <form method="post" action="/dashboard/student-profile" id="student-profile-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="fields">
+                <label class="full">College<input name="college_name" required minlength="2" maxlength="200" value="{{ profile.college_name if profile }}"></label>
+                <label>Degree or stream<input name="degree_or_stream" required minlength="2" maxlength="120" value="{{ profile.degree_or_stream if profile }}"></label>
+                <label>Graduation year<input name="graduation_year" type="number" min="1990" max="2035" required value="{{ profile.graduation_year if profile }}"></label>
+                <label class="full">Skills, separated by commas (required)<textarea name="skills_text" rows="3" required minlength="2" placeholder="Canva, Excel, video editing">{{ profile.skills_text if profile }}</textarea></label>
+                <label>Portfolio link<input name="portfolio_url" type="url" placeholder="https://" value="{{ (profile.portfolio_url or '') if profile }}"></label>
+                <label>College ID link (only you and admins see it)<input name="id_proof_url" type="url" placeholder="https://" value="{{ (profile.id_proof_url or '') if profile }}"></label>
+                <label>City (required — for "Near me" tasks)<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Shimla, Pune, Mandi" value="{{ (profile.city or '') if profile }}"></label>
+                <label>Pincode (optional)<input name="pincode" maxlength="12" placeholder="e.g. 171001" value="{{ (profile.pincode or '') if profile }}"></label>
+                <label>Preferred payout method (for your {{ student_percent_str | default("83.3") }}% escrow payout)
+                    <select name="preferred_payment_method">
+                        <option value="">Choose later</option>
+                        {% for key, label in PAYMENT_METHODS.items() %}
+                            <option value="{{ key }}" {% if profile and profile.preferred_payment_method == key %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Payout handle (e.g. UPI ID or bank details)<input name="payment_handle" maxlength="160" placeholder="name@okicici or bank payout note" value="{{ (profile.payment_handle or '') if profile }}"></label>
+                <label class="full">Razorpay Route Account ID (optional, e.g. acc_...)
+                    <input name="razorpay_account_id" maxlength="64" pattern="^acc_[A-Za-z0-9]{10,32}$" placeholder="acc_XXXXXXXXXXXXXX" value="{{ (profile.razorpay_account_id or '') if profile }}">
+                </label>
+                <p class="muted full" style="margin:-6px 0 14px">Private: used solely to settle your {{ student_percent_str | default("83.3") }}% escrow payout via Razorpay Route automated split-settlement (if linked) or your saved UPI/bank handle. Never enter passwords, PINs, or card CVVs. Updating only your payout or location details keeps your verification status intact.</p>
+            </div>
+            <p class="error mod-error" role="alert" hidden></p>
+            <button class="btn" type="submit">Save profile</button>
+        </form>
+        <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+        <h3>AI College ID Pre-Check</h3>
+        <p class="muted">Upload your college ID card (JPEG, PNG, WebP, or PDF, max 3 MB) or check your saved ID link for an instant automated pre-check before admin verification. Uploaded files are checked in memory and never shown publicly.</p>
+        {% if profile and profile.ai_id_status %}
+        <div class="note" style="margin-bottom:14px">
+            <div class="ai-meta" style="margin-top:0">
+                <span class="badge {{ 'verified' if profile.ai_id_status == 'likely_valid' else ('rejected' if profile.ai_id_status == 'suspicious' else 'pending') }}">
+                    {{ "Likely valid" if profile.ai_id_status == "likely_valid" else ("Flagged" if profile.ai_id_status == "suspicious" else "Needs review") }}
+                </span>
+                {% if profile.ai_id_confidence is not none %}<span class="muted">Confidence: <strong>{{ profile.ai_id_confidence }}%</strong></span>{% endif %}
+            </div>
+            {% if profile.ai_id_notes %}<p class="muted" style="margin:6px 0 0">{{ profile.ai_id_notes }}</p>{% endif %}
+        </div>
+        {% endif %}
+        <form method="post" action="/students/id-check" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>College ID document (JPEG, PNG, WebP, or PDF — max 3 MB)
+                <input type="file" name="id_file" accept="image/jpeg,image/png,image/webp,application/pdf">
+            </label>
+            <button class="btn btn-light" type="submit">Run AI ID Check</button>
+        </form>
+        <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+        <h3>Location for "Near me" tasks</h3>
+        <p class="muted">Coordinates are rounded to ~1.1 km for privacy, and updating your location keeps your verification status intact.</p>
+        {% if user_loc %}
+            <p><span class="pill on" style="cursor:default">📍 Near {{ user_loc.label }}</span></p>
+        {% endif %}
+        <div class="actions" style="gap:10px">
+            <button class="btn btn-light btn-small" type="button" id="profile-gps-btn">Use my current location (GPS)</button>
+            <form method="post" action="/location/update" class="actions" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/dashboard#profile">
+                <select name="place" aria-label="Choose city or campus" required style="width:auto;margin:0;padding:6px 12px;font-size:13px">
+                    <option value="">Pick city / campus…</option>
+                    {% for key, preset in (location_presets or []) %}
+                        <option value="{{ key }}">{{ preset.label }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-small" type="submit">Set</button>
+            </form>
+            {% if user_loc %}
+            <form method="post" action="/location/clear" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="next" value="/dashboard#profile">
+                <button class="btn btn-light btn-small" type="submit">Clear location</button>
+            </form>
+            {% endif %}
+        </div>
+        <p id="profile-gps-status" class="muted" role="status" style="margin:8px 0 0" hidden></p>
+    </div>
+</section>
+{% endblock %}
+{% block script %}
+{{ super() }}
+<script>
+(function () {
+    if (location.search.indexOf("tab=profile") !== -1) {
+        var tabBtns = document.querySelectorAll('.tabs [role="tab"]');
+        if (tabBtns.length) tabBtns[tabBtns.length - 1].click();
+    }
+    var csrf = {{ csrf_token | tojson }};
+    var btn = document.getElementById("profile-gps-btn");
+    var status = document.getElementById("profile-gps-status");
+    if (btn && status) {
+        function setStatus(msg) {
+            status.textContent = msg;
+            status.hidden = !msg;
+        }
+        btn.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (window.isSecureContext === false) {
+                setStatus("GPS requires HTTPS or localhost. Pick a city or campus instead.");
+                return;
+            }
+            if (!navigator.geolocation) {
+                setStatus("Location is not available in this browser. Pick a city or campus instead.");
+                return;
+            }
+            btn.disabled = true;
+            setStatus("Requesting GPS location…");
+            navigator.geolocation.getCurrentPosition(
+                async function (pos) {
+                    setStatus("Saving approximate location…");
+                    try {
+                        var res = await fetch("/location/update", {
+                            method: "POST",
+                            credentials: "same-origin",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json",
+                                "X-CSRF-Token": csrf
+                            },
+                            body: JSON.stringify({
+                                lat: pos.coords.latitude,
+                                lng: pos.coords.longitude,
+                                source: "gps"
+                            })
+                        });
+                        var data = await res.json().catch(function () { return {}; });
+                        if (res.ok && !res.redirected && data && data.ok === true) {
+                            setStatus("Location saved! Refreshing…");
+                            location.hash = "#profile";
+                            location.reload();
+                        } else {
+                            setStatus((data && data.detail) || "Could not save location. Try picking a city or campus.");
+                            btn.disabled = false;
+                        }
+                    } catch (err) {
+                        setStatus("Network error while saving location. Please try again.");
+                        btn.disabled = false;
+                    }
+                },
+                function (err) {
+                    var msg = "Could not read your GPS location. Pick a city or campus instead.";
+                    if (err && err.code === 1) msg = "Location permission was denied. Allow location access or pick a preset.";
+                    else if (err && err.code === 2) msg = "GPS position is unavailable on this device right now. Pick a preset instead.";
+                    else if (err && err.code === 3) msg = "Location lookup timed out. Try again or pick a preset.";
+                    setStatus(msg);
+                    btn.disabled = false;
+                },
+                { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+            );
+        });
+    }
+    var pf = document.getElementById("student-profile-form");
+    var errBox = pf && pf.querySelector(".mod-error");
+    if (pf && errBox) {
+        var timer = null, flagged = false, dirty = false;
+        function gatherText() {
+            return [
+                pf.college_name.value, pf.degree_or_stream.value,
+                pf.skills_text.value, pf.city.value, pf.payment_handle.value
+            ].filter(Boolean).join("\n");
+        }
+        async function check() {
+            var text = gatherText().trim();
+            dirty = false;
+            if (!text) {
+                flagged = false;
+                errBox.hidden = true;
+                errBox.textContent = "";
+                return true;
+            }
+            try {
+                var res = await fetch("/api/moderate", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+                    body: JSON.stringify({ text: text })
+                });
+                var data = await res.json().catch(function () { return {}; });
+                flagged = (data && (data.ok === false || data.flagged === true)) || res.status === 400;
+                if (flagged) {
+                    errBox.textContent = (data && (data.message || data.detail)) || "Please remove inappropriate or offensive language before submitting.";
+                    errBox.hidden = false;
+                    return false;
+                }
+                errBox.hidden = true;
+                errBox.textContent = "";
+                return true;
+            } catch (e) {
+                return true;
+            }
+        }
+        pf.addEventListener("input", function () {
+            dirty = true;
+            clearTimeout(timer);
+            timer = setTimeout(check, 300);
+        });
+        pf.addEventListener("blur", function () {
+            if (dirty) { clearTimeout(timer); check(); }
+        }, true);
+        pf.addEventListener("submit", async function (e) {
+            if (dirty) {
+                e.preventDefault();
+                clearTimeout(timer);
+                var clean = await check();
+                if (clean) pf.submit();
+                else errBox.hidden = false;
+                return;
+            }
+            if (flagged) {
+                e.preventDefault();
+                errBox.hidden = false;
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

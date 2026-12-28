@@ -1,0 +1,120 @@
+{% extends "layouts/base.html" %}
+{% block title %}Cancellation &amp; Refund Policy — Yuvora{% endblock %}
+{% block style %}
+<style>
+    .legal-nav { margin-bottom: 16px; }
+    .legal-doc { max-width: 860px; }
+    .legal-section { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--line); }
+    .legal-section:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+    .legal-list { margin: 0 0 12px; padding-left: 20px; }
+    .legal-list li { margin-bottom: 7px; }
+    .legal-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: #e5e3ff; margin-top: 4px; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <h1>Cancellation &amp; Refund Policy</h1>
+    <p>Clear escrow cancellation, dispute freeze, and refund rules for Yuvora.</p>
+    <div class="legal-meta">
+        <span>Operator: {{ legal_entity }}</span>
+        <span>Effective date: {{ effective_date }}</span>
+    </div>
+</section>
+
+<nav class="chips legal-nav" aria-label="Legal policies">
+    <a class="pill {{ 'on' if active_legal == 'privacy' else '' }}" href="/privacy"{% if active_legal == 'privacy' %} aria-current="page"{% endif %}>Privacy Policy</a>
+    <a class="pill {{ 'on' if active_legal == 'terms' else '' }}" href="/terms"{% if active_legal == 'terms' %} aria-current="page"{% endif %}>Terms of Service</a>
+    <a class="pill {{ 'on' if active_legal == 'refunds' else '' }}" href="/refunds"{% if active_legal == 'refunds' %} aria-current="page"{% endif %}>Refund &amp; Cancellation</a>
+    <a class="pill {{ 'on' if active_legal == 'contact' else '' }}" href="/contact"{% if active_legal == 'contact' %} aria-current="page"{% endif %}>Contact &amp; Grievance</a>
+</nav>
+
+<div class="bento" style="grid-auto-rows:minmax(110px,auto)">
+    <div class="tile tint-a flex">
+        <span class="muted">Escrow protection</span>
+        <strong>100% held upfront</strong>
+        <span class="muted">{{ student_percent_str | default("83.3") }}% student payout · {{ fee_percent_str | default("16.7") }}% commission on verified completion.</span>
+    </div>
+    <div class="tile tint-b flex">
+        <span class="muted">Dispute freeze</span>
+        <strong>Instant hold</strong>
+        <span class="muted">Either party can freeze locked escrow before release for admin review.</span>
+    </div>
+    <div class="tile tint-d flex">
+        <span class="muted">Refund initiation</span>
+        <strong>Within 3 business days</strong>
+        <span class="muted">Approved refunds are initiated promptly via Razorpay.</span>
+    </div>
+    <div class="tile tint-c flex">
+        <span class="muted">Credit timeline</span>
+        <strong>5&ndash;7 business days</strong>
+        <span class="muted">Credited back to your original payment method.</span>
+    </div>
+</div>
+
+<article class="panel">
+    <div class="legal-doc">
+        <section class="legal-section">
+            <h2>1. Scope — Upfront Escrow Deposits</h2>
+            <p>This Cancellation &amp; Refund Policy governs <strong>100% upfront task escrow deposits</strong> made by businesses to <strong>{{ legal_entity }}</strong> via Razorpay Checkout / Route (<code>on_hold</code> split settlement) or verified UPI escrow on Yuvora. Upon verified completion, <strong>{{ student_percent_str | default("83.3") }}%</strong> of the locked deposit is released to the accepted student(s) and <strong>{{ fee_percent_str | default("16.7") }}%</strong> is retained as Yuvora&rsquo;s platform commission.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>2. Task Cancellations</h2>
+            <ul class="legal-list">
+                <li><strong>Before funding escrow:</strong> A business may cancel an open task directly from the task page at any time with zero charge.</li>
+                <li><strong>After funding escrow (match unlocked):</strong> Once 100% of the task budget is locked in Yuvora Escrow, unilateral cancellation is disabled to protect committed students. To request cancellation and a refund of locked funds, the business must open a dispute on the task page so Yuvora Admin can review the work status and evidence.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>3. Eligible Escrow Refund Scenarios</h2>
+            <p>A business is eligible for a <strong>100% refund</strong> of the locked escrow deposit in the following cases:</p>
+            <ul class="legal-list">
+                <li><strong>Technical or duplicate charge:</strong> Your card, UPI, or bank account was debited more than once for the same task escrow due to a gateway or network error.</li>
+                <li><strong>Failed match unlock:</strong> Payment was debited, but the escrow hold failed to register or unlock on Yuvora and could not be restored by our team.</li>
+                <li><strong>Admin-verified student no-show, non-delivery, or fraud:</strong> A formal dispute is opened before escrow release showing verified non-delivery, no-show, material breach of task requirements, or misrepresentation, and Yuvora Admin resolves the dispute in the business&rsquo;s favor (<em>Refund Escrow to Business</em>).</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>4. Dispute Freeze &amp; Admin Arbitration</h2>
+            <ul class="legal-list">
+                <li>While escrow is locked, either the business or an accepted student may click <strong>Raise a Dispute (Freeze Escrow)</strong> on the task page with a reason category, detailed explanation, and optional evidence URL.</li>
+                <li>Opening a dispute immediately freezes the locked escrow and pauses the <strong>{{ auto_release_window_hours | default(48) }}-hour</strong> automatic release window for submitted remote work.</li>
+                <li>Yuvora Admin reviews the task scope, submissions, communication timestamps, and submitted evidence before issuing a binding decision: <strong>Refund Escrow to Business (100%)</strong>, <strong>Release Escrow to Student ({{ student_percent_str | default("83.3") }}%)</strong>, or <strong>Dismiss Dispute &amp; Resume Escrow</strong>.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>5. Non-Refundable Scenarios</h2>
+            <p>Locked escrow deposits are <strong>no longer refundable</strong> once funds have been released to the student through any of the verified completion mechanisms:</p>
+            <ul class="legal-list">
+                <li>The business shared the on-site <strong>6-digit completion OTP</strong> and the student verified it to finalize the task.</li>
+                <li>The business explicitly approved the submitted work and clicked <strong>Approve &amp; Release Escrow</strong>.</li>
+                <li>The student submitted remote deliverables and the <strong>{{ auto_release_window_hours | default(48) }}-hour review window</strong> elapsed without the business approving, requesting revisions, or opening a dispute, triggering automatic release.</li>
+                <li>A dispute was reviewed by Yuvora Admin and resolved in the student&rsquo;s favor based on verified deliverable completion.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>6. Refund Processing Timeline</h2>
+            <ul class="legal-list">
+                <li>Once a refund is approved through admin arbitration or billing review, {{ legal_entity }} initiates the refund <strong>within 3 business days</strong>.</li>
+                <li>Razorpay escrow refunds (including reversal of any <code>on_hold</code> Route split transfer) are credited back to the <strong>original payment method</strong> (UPI, card, netbanking, or wallet) and typically reflect within <strong>5&ndash;7 business days</strong>, depending on your bank or payment provider.</li>
+                <li>For verified manual UPI escrow transfers where automated Razorpay refund routing does not apply, we coordinate reversal directly to the originating account within the same 5&ndash;7 business day window after verification.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>7. How to Open a Dispute or Request a Refund</h2>
+            <p>For an active funded task, open a dispute directly using <strong>Raise a Dispute (Freeze Escrow)</strong> on your task page so funds freeze immediately. For technical or duplicate-charge refund requests, email <a href="mailto:{{ support_email }}">{{ support_email }}</a> from your registered business email with:</p>
+            <ul class="legal-list">
+                <li><strong>Task ID</strong> (visible in your task page link, e.g. <code>/tasks/12/view</code>)</li>
+                <li><strong>Razorpay Payment ID</strong> (e.g. <code>pay_...</code>) or 12-digit UPI UTR reference</li>
+                <li><strong>Reason for request</strong> and any supporting details or evidence links</li>
+            </ul>
+            <p class="muted" style="margin-bottom:0">Need to escalate an unresolved refund or dispute decision? Reach our Grievance Officer on the <a href="/contact">Contact &amp; Grievance</a> page.</p>
+        </section>
+    </div>
+</article>
+{% endblock %}

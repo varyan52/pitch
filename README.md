@@ -8,12 +8,12 @@ Yuvora is a student micro-task marketplace connecting college students (with a T
 
 - **Non-escrow finder's-fee unlock & direct student pay:** Razorpay checkout (with idempotent order reuse and PostgreSQL row locks) + optional Yuvora UPI QR fallback unlocks accepted student contact details and renders either the student's direct UPI QR/link or an explicit Cash on-site default.
 - **On-site 6-digit Student OTP finalization:** Businesses generate a hashed, time-limited completion OTP only after match unlock; students enter the OTP on-site after being paid directly to mark the task finalized.
-- **"Near me" location-closeness matching (`geo.py`):** Permission-first GPS (never auto-prompted) and city/campus presets (campuses + cities for students, cities only for businesses), ~1.1 km (`2dp`) coordinate rounding for student privacy, radius filters, and proximity ranking prioritizing nearby On-site/Hybrid tasks above Remote tasks.
-- **Public PII-free Leaderboard (`/leaderboard`, `/api/leaderboard`):** Publicly accessible rankings for top students and businesses with `?verified=1` filtering and zero emails, phones, street addresses, or payment handles exposed.
+- **"Near me" location-closeness matching (`app/services/geo.py`):** Permission-first GPS (never auto-prompted) and city/campus presets (campuses + cities for students, cities only for businesses), ~1.1 km (`2dp`) coordinate rounding for student privacy, radius filters, and proximity ranking prioritizing nearby On-site/Hybrid tasks above Remote tasks.
+- **Public PII-free Leaderboard (`/leaderboard`, `/api/leaderboard`):** Publicly accessible rankings for top students and businesses backed by SQL `GROUP BY` aggregations + 30s TTL in-memory cache (`app/services/leaderboard.py`) with `?verified=1` filtering and zero emails, phones, street addresses, or payment handles exposed.
 - **Auth & account security:** Argon2id password hashing, password strength rules (8–128 chars, uppercase, lowercase, digit), Google SSO (`/auth/google/login`), CSRF tokens on all web forms, and `User.token_version` server-side session revocation on logout and password change (12h admin / 7d student & business cookie lifetime).
-- **Live & server-side moderation (`moderation.py`):** Fast, zero-dependency English + Indian/Hinglish offensive-term and scam-bait moderation on `POST /api/moderate` and all task/application/submission/profile write endpoints.
-- **Role-based dashboards & legal safeguards:** Student, business, and admin verification workflows, required student skills/city, business legal safeguards (legal name, full address, 6-digit Indian pincode, 10-digit phone) enforced before posting tasks, and custom `"Other"` task categories.
-- **Pre-deploy security hardening:** HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, conditional `Strict-Transport-Security`, `X-Request-ID`), sliding-window rate limiting (`ratelimit.py`), production lockdown (`/docs`, `/redoc`, `/openapi.json` disabled, demo hints hidden, `POST /users` admin-gated), 8 composite/filter DB indexes, and PostgreSQL connection pool tuning.
+- **Live & server-side moderation (`app/services/moderation.py`):** Fast, zero-dependency English + Indian/Hinglish offensive-term and scam-bait moderation on `POST /api/moderate` and all task/application/submission/profile write endpoints.
+- **Role-based dashboards & legal safeguards:** Student, business, and admin verification workflows, required student skills/city, business legal safeguards (legal name, full address, 6-digit Indian pincode, 10-digit phone) enforced before posting tasks, custom `"Other"` task categories, and paginated `/explore` & `/talent` browsing.
+- **Pre-deploy security & performance hardening:** HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, conditional `Strict-Transport-Security`, `X-Request-ID`), `GZipMiddleware`, fingerprinted immutable `/static/` CSS/JS assets, sliding-window rate limiting (`app/core/ratelimit.py`), production lockdown (`/docs`, `/redoc`, `/openapi.json` disabled, demo hints hidden, `POST /users` admin-gated), 8 composite/filter DB indexes, and PostgreSQL connection pool tuning.
 
 ## Tech stack
 
@@ -34,8 +34,14 @@ py -3.11 -m venv .venv
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 python seed.py
-python demo_data.py
+python scripts/demo_data.py
 uvicorn main:app --reload
+```
+
+To run the end-to-end verification suite from `yuvora/`:
+
+```powershell
+python tests/test_yuvora.py
 ```
 
 If PowerShell blocks virtual-environment activation, allow it for the current terminal with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, or invoke Uvicorn directly as `.\.venv\Scripts\uvicorn.exe main:app --reload`.
@@ -47,7 +53,7 @@ Then open:
 - Interactive API docs (development only): <http://127.0.0.1:8000/docs>
 - Health & readiness checks: <http://127.0.0.1:8000/health> and <http://127.0.0.1:8000/readyz>
 
-The app automatically creates tables, applies schema migrations, and builds indexes on startup. `python seed.py` seeds core demo accounts/tasks idempotently, and `python demo_data.py` adds additional sample users and tasks (`python demo_data.py --remove` removes them cleanly).
+The app automatically creates tables, applies schema migrations, and builds indexes on startup. `python seed.py` seeds core demo accounts/tasks idempotently (via `scripts/seed.py`), and `python scripts/demo_data.py` adds additional sample users and tasks (`python scripts/demo_data.py --remove` removes them cleanly).
 
 ### Demo accounts
 
@@ -96,29 +102,48 @@ This repository includes a Render Blueprint at [`render.yaml`](render.yaml) defi
 .
 ├── README.md
 ├── enterprise_readiness_review.md
-├── render.yaml              # Render Blueprint (web service + PostgreSQL)
-├── sources-of-truth/        # Product and prototype reference notes
+├── render.yaml                      # Render Blueprint (web service + PostgreSQL)
+├── sources-of-truth/                # Product and prototype reference notes
 └── yuvora/
-    ├── main.py              # FastAPI app, lifespan checks, security headers, error handling
-    ├── models.py            # SQLAlchemy ORM models & composite/filter indexes
-    ├── database.py          # DB engine (SQLite/PostgreSQL), pool tuning, schema migrations
-    ├── schemas.py           # Pydantic request/response validation & legal safeguards
-    ├── security.py          # Argon2id hashing, password strength, JWT sessions & CSRF tokens
-    ├── ratelimit.py         # Thread-safe sliding-window rate limiter
-    ├── auth.py              # Email/password login, signup, logout revocation, Google SSO
-    ├── web.py               # Shared template helpers, auth/CSRF deps, categories & details
-    ├── pages.py             # Server-rendered pages (home, explore, talent, task, pay, leaderboard)
-    ├── actions.py           # Task lifecycle, location update/clear, on-site OTP generate/verify
-    ├── dashboard.py         # Student, business, and admin dashboards & account settings
-    ├── payments.py          # Non-escrow Razorpay finder's fee, webhooks, UPI QR helpers
-    ├── api.py               # Admin JSON API, public /api/leaderboard, live /api/moderate
-    ├── geo.py               # Haversine math, 2dp privacy rounding, proximity ranking, presets
-    ├── moderation.py        # Zero-dependency English + Indian/Hinglish content moderation
-    ├── seed.py              # Idempotent core demo data seeder
-    ├── demo_data.py         # Extended Tier-2/3 sample dataset (--remove supported)
-    ├── requirements.txt     # Pinned Python dependencies
-    ├── .env.example         # Documented environment variable template
-    └── templates/           # Jinja2 HTML templates
+    ├── main.py                      # FastAPI entrypoint, lifespan, GZip, security headers, /static
+    ├── seed.py                      # Backwards-compatible entrypoint delegating to scripts/seed.py
+    ├── requirements.txt             # Pinned Python dependencies
+    ├── .env.example                 # Documented environment variable template
+    ├── app/
+    │   ├── core/
+    │   │   ├── database.py          # DB engine (SQLite/PostgreSQL), pool tuning, schema migrations
+    │   │   ├── models.py            # SQLAlchemy ORM models & composite/filter indexes
+    │   │   ├── schemas.py           # Pydantic request/response validation & legal safeguards
+    │   │   ├── security.py          # Argon2id hashing, password strength, JWT sessions & CSRF
+    │   │   ├── ratelimit.py         # Thread-safe sliding-window rate limiter
+    │   │   └── web.py               # Template env, content-hash asset_url, auth/CSRF deps, categories
+    │   ├── services/
+    │   │   ├── geo.py               # Haversine math, 2dp privacy rounding, proximity ranking, presets
+    │   │   ├── moderation.py        # Zero-dependency English + Indian/Hinglish content moderation
+    │   │   └── leaderboard.py       # SQL GROUP BY leaderboard aggregation + 30s TTL cache
+    │   └── routers/
+    │       ├── auth.py              # Email/password login, signup, logout revocation, Google SSO
+    │       ├── pages.py             # Server-rendered pages (home, explore, talent, task, leaderboard)
+    │       ├── actions.py           # Task lifecycle, location update/clear, on-site OTP generate/verify
+    │       ├── dashboard.py         # Student, business, and admin dashboards & account settings
+    │       ├── payments.py          # Non-escrow Razorpay finder's fee, webhooks, UPI QR helpers
+    │       └── api.py               # Admin JSON API, public /api/leaderboard, live /api/moderate
+    ├── static/
+    │   ├── css/                     # Fingerprinted stylesheets (yuvora.css, motion.css)
+    │   └── js/                      # Student-only motion script (motion.js)
+    ├── templates/
+    │   ├── layouts/                 # Shared base layout (base.html)
+    │   ├── partials/                # Reusable macros, FAQ, updates, motion, pagination
+    │   ├── auth/                    # Login, signup, Google SSO finish
+    │   ├── legal/                   # Privacy, terms, refunds, contact
+    │   ├── dashboard/               # Role dashboards, account settings, notifications
+    │   ├── tasks/                   # Explore, post task, task detail, checkout & payment history
+    │   └── public/                  # Landing, about, FAQ, leaderboard, talent, profiles, error
+    ├── scripts/
+    │   ├── seed.py                  # Idempotent Tier-2/3 + Pune demo data seeder
+    │   └── demo_data.py             # Extended sample dataset (--remove supported)
+    └── tests/
+        └── test_yuvora.py           # Permanent E2E verification suite
 ```
 
 ## License

@@ -1,0 +1,8 @@
+{% if current_user is defined and current_user is not none and current_user.role == "student" %}
+<link rel="stylesheet" href="{{ asset_url('css/motion.css') }}">
+<a class="surprise" href="/surprise" title="Open a random task">🎲 <span>Surprise me</span></a>
+<button class="rocket" type="button" id="rocket" aria-label="Back to top" hidden>🚀</button>
+<button class="party" type="button" id="party" hidden>🎉 <span>Party mode</span></button>
+<div class="score" id="score" hidden aria-live="polite"></div>
+<script defer src="{{ asset_url('js/motion.js') }}"></script>
+{% endif %}
