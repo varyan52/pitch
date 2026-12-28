@@ -22,12 +22,25 @@ def _dev_hash(password: str) -> str:
     # Step 1/3 placeholder; Step 5 swaps this to bcrypt/argon2
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
-def get_or_create_user(db, role: str, name: str, email: str, password: str = "demo1234"):
+def get_or_create_user(
+    db,
+    role: str,
+    name: str,
+    email: str,
+    password: str = "demo1234",
+    terms_accepted_at: datetime | None = None,
+):
     user = db.scalar(select(User).where(User.email == email))
     if user:
         return user
-    
-    user = User(role=role, name=name, email=email, password_hash=hash_password(password))
+
+    user = User(
+        role=role,
+        name=name,
+        email=email,
+        password_hash=hash_password(password),
+        terms_accepted_at=terms_accepted_at or datetime.now(UTC).replace(tzinfo=None),
+    )
     db.add(user)
     db.flush()
     return user
@@ -38,13 +51,21 @@ def seed():
     try:
         now = datetime.now(UTC).replace(tzinfo=None)
 
-        # 1. Admin
-        admin = get_or_create_user(db, "admin", "Yuvora Reviewer", "admin@yuvora.local")
-        if not db.get(AdminProfile, admin.id):
-            db.add(AdminProfile(user_id=admin.id, admin_code="ADM-001", permission_level="super_admin"))
+        # 1. Admin — reuse any existing admin without creating admin@yuvora.local or touching ADM-001
+        admin = db.scalar(select(User).where(User.role == "admin").order_by(User.id.asc()))
+        if not admin:
+            admin = get_or_create_user(
+                db, "admin", "Yuvora Reviewer", "admin@yuvora.local", terms_accepted_at=now
+            )
+            if not db.get(AdminProfile, admin.id) and not db.scalar(
+                select(AdminProfile).where(AdminProfile.admin_code == "ADM-001")
+            ):
+                db.add(AdminProfile(user_id=admin.id, admin_code="ADM-001", permission_level="super_admin"))
 
         # 2. Businesses
-        biz1 = get_or_create_user(db, "business", "Chai & Code Cafe", "chai@yuvora.local")
+        biz1 = get_or_create_user(
+            db, "business", "Chai & Code Cafe", "chai@yuvora.local", terms_accepted_at=now
+        )
         if not db.get(BusinessProfile, biz1.id):
             db.add(
                 BusinessProfile(
@@ -66,7 +87,9 @@ def seed():
                 )
             )
 
-        biz2 = get_or_create_user(db, "business", "Hillcrest Print Studio", "print@yuvora.local")
+        biz2 = get_or_create_user(
+            db, "business", "Hillcrest Print Studio", "print@yuvora.local", terms_accepted_at=now
+        )
         if not db.get(BusinessProfile, biz2.id):
             db.add(
                 BusinessProfile(
@@ -89,7 +112,9 @@ def seed():
             )
 
         # 3. Students
-        stu1 = get_or_create_user(db, "student", "Aarav Sharma", "aarav@yuvora.local")
+        stu1 = get_or_create_user(
+            db, "student", "Aarav Sharma", "aarav@yuvora.local", terms_accepted_at=now
+        )
         if not db.get(StudentProfile, stu1.id):
             db.add(
                 StudentProfile(
@@ -114,7 +139,9 @@ def seed():
                 )
             )
 
-        stu2 = get_or_create_user(db, "student", "Meera Nair", "meera@yuvora.local")
+        stu2 = get_or_create_user(
+            db, "student", "Meera Nair", "meera@yuvora.local", terms_accepted_at=now
+        )
         if not db.get(StudentProfile, stu2.id):
             db.add(
                 StudentProfile(
@@ -139,7 +166,9 @@ def seed():
                 )
             )
 
-        stu3 = get_or_create_user(db, "student", "Rohan Verma", "rohan@yuvora.local")
+        stu3 = get_or_create_user(
+            db, "student", "Rohan Verma", "rohan@yuvora.local", terms_accepted_at=now
+        )
         if not db.get(StudentProfile, stu3.id):
             db.add(
                 StudentProfile(
