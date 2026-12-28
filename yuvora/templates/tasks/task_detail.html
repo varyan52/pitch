@@ -1,0 +1,581 @@
+{% extends "layouts/base.html" %}
+{% block title %}{{ task.title }} — Yuvora{% endblock %}
+{% from "partials/_macros.html" import task_tile %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% block content %}
+{% set e_info = escrow if (escrow is defined and escrow) else (breakdown if (breakdown is defined and breakdown) else {"gross_paise": task.budget_paise, "platform_fee_paise": fee_paise, "student_payout_paise": task.budget_paise - fee_paise, "fee_percent_str": fee_percent_str or fee_percent or "16.7", "student_percent_str": student_percent_str or "83.3"}) %}
+{% set stu_pct = student_percent_str if (student_percent_str is defined and student_percent_str) else e_info.student_percent_str %}
+{% set fee_pct = fee_percent_str if (fee_percent_str is defined and fee_percent_str) else e_info.fee_percent_str %}
+{% set e_status = escrow_status if (escrow_status is defined and escrow_status) else ("held" if unlocked else "unfunded") %}
+{% set win_hrs = auto_release_window_hours if (auto_release_window_hours is defined and auto_release_window_hours) else 48 %}
+{% set reason_labels = {
+    "non_delivery": "Non-delivery of work",
+    "quality_mismatch": "Quality mismatch vs brief",
+    "no_show": "Student / party no-show",
+    "business_ghosting": "Business ghosting / unresponsive",
+    "safety_conduct": "Safety or conduct issue",
+    "other": "Other issue"
+} %}
+
+<p><a href="/explore">Back to all tasks</a></p>
+{% set done = request.query_params.get("done") %}
+{% set toast_map = {
+    "posted": "Task posted",
+    "applied": "Application sent",
+    "accepted": "Student accepted",
+    "shortlisted": "Shortlisted",
+    "rejected": "Application rejected",
+    "submitted": "Work submitted — ghosting protection timer started!",
+    "approved": "Work approved & escrow released!",
+    "changes": "Changes requested",
+    "cancelled": "Task cancelled",
+    "withdrawn": "Application withdrawn",
+    "edited": "Task updated",
+    "utr": "Escrow UTR sent for verification",
+    "paid": "Escrow funded — match unlocked!",
+    "escrow_released": "Escrow released to the student!",
+    "dispute_opened": "Dispute opened — escrow is frozen for admin review.",
+    "otp_generated": "Completion OTP generated",
+    "otp_verified": "OTP verified",
+    "finalized": "OTP verified — task finalized & escrow released!"
+} %}
+{% if done %}<div class="toast" role="status">{{ toast_map.get(done, "Done") }}</div>
+{% elif notice == "otp_generated" %}<div class="toast" role="status">Completion OTP generated — share on-site to confirm completion and release escrow</div>{% endif %}
+
+{% set d = details(task) %}
+{% if task.status != "cancelled" %}
+<div class="panel" style="margin-bottom:16px"><ol class="steps">{% for name, ok in steps %}<li class="{{ 'done' if ok }}">{{ name }}</li>{% endfor %}</ol></div>
+{% endif %}
+
+{% if (is_owner or is_accepted_student or manager) and (unlocked or accepted or e_status in ["held", "released", "disputed", "refunded", "pending_funding"]) %}
+<section class="panel escrow-banner {{ 'escrow-held' if e_status == 'held' else 'escrow-released' if e_status == 'released' else 'escrow-disputed' if e_status == 'disputed' else 'escrow-refunded' if e_status == 'refunded' else 'escrow-pending' }}" aria-label="Escrow protection status">
+    <div class="escrow-banner-head">
+        <h3>
+            {% if e_status == "held" %}
+                <span class="badge-escrow">Funds Locked in Escrow</span>
+            {% elif e_status == "released" %}
+                <span class="badge-escrow released">Escrow Released</span>
+            {% elif e_status == "disputed" %}
+                <span class="badge-dispute">Escrow Frozen — Open Dispute</span>
+            {% elif e_status == "refunded" %}
+                <span class="badge-escrow refunded">Escrow Refunded to Business</span>
+            {% elif e_status == "pending_funding" %}
+                <span class="badge-escrow pending">Escrow Deposit Pending Review</span>
+            {% else %}
+                <span class="badge-escrow pending">Escrow Unfunded</span>
+            {% endif %}
+        </h3>
+        <strong>{{ e_info.gross_paise | rupees }}</strong>
+    </div>
+    {% if e_status == "held" %}
+        <p style="margin:0"><strong>{{ e_info.gross_paise | rupees }}</strong> is securely locked in Yuvora Escrow — <strong>{{ e_info.student_payout_paise | rupees }}</strong> ({{ stu_pct }}%) held for the student and <strong>{{ e_info.platform_fee_paise | rupees }}</strong> ({{ fee_pct }}%) platform commission.</p>
+        {% if auto_release_at and auto_release_hours_left is not none and not open_dispute %}
+            <p class="note" style="margin:10px 0 0"><strong>Ghosting protection active:</strong> If not approved, revision-requested, or disputed within <strong>{{ auto_release_hours_left }}h</strong> ({{ win_hrs }}h window from submission), locked escrow auto-releases to the student.</p>
+        {% endif %}
+    {% elif e_status == "released" %}
+        <p style="margin:0">Paid out on verified completion: <strong>{{ e_info.student_payout_paise | rupees }}</strong> ({{ stu_pct }}%) released to the student and <strong>{{ e_info.platform_fee_paise | rupees }}</strong> ({{ fee_pct }}%) retained as Yuvora commission.</p>
+    {% elif e_status == "disputed" %}
+        <p style="margin:0 0 8px"><strong>Payout and auto-release are paused pending Yuvora Admin resolution.</strong></p>
+        {% if open_dispute %}
+            <div class="dispute-card">
+                <div class="ai-meta" style="margin-top:0;margin-bottom:6px">
+                    <span class="badge-dispute">{{ reason_labels.get(open_dispute.reason_category, open_dispute.reason_category) }}</span>
+                    <span class="muted">Opened by <strong>{{ (dispute_users or {}).get(open_dispute.opened_by_id, "Participant") }}</strong> ({{ open_dispute.opened_by_role }})</span>
+                </div>
+                <p style="margin:0;white-space:pre-line">{{ open_dispute.description }}</p>
+                {% if open_dispute.evidence_url and open_dispute.evidence_url.lower().startswith(("http://", "https://")) %}
+                    <p style="margin:6px 0 0"><a href="{{ open_dispute.evidence_url }}" target="_blank" rel="noopener noreferrer">View submitted evidence</a></p>
+                {% endif %}
+            </div>
+        {% endif %}
+    {% elif e_status == "refunded" %}
+        <p style="margin:0">Escrow was refunded to the business after Yuvora Admin dispute resolution.</p>
+    {% elif e_status == "pending_funding" %}
+        <p style="margin:0">UPI escrow deposit for <strong>{{ e_info.gross_paise | rupees }}</strong> is awaiting admin confirmation. Match unlocks once confirmed.</p>
+    {% else %}
+        <p style="margin:0">Task escrow has not been funded yet. Funds lock upfront before work proceeds.</p>
+        {% if is_owner and task.status in ["assigned", "submitted", "completed"] %}
+            <p style="margin:10px 0 0"><a class="btn btn-gold btn-small" href="/tasks/{{ task.id }}/pay">Deposit {{ e_info.gross_paise | rupees }} into Escrow</a></p>
+        {% endif %}
+    {% endif %}
+</section>
+{% endif %}
+
+<div class="bento">
+    <section class="tile star w2 h2 flex">
+        <div>
+            <p class="muted">{{ d.category_display if d.category_display else category(task) }} · {% if current_user %}<a href="/businesses/{{ task.business_id }}">{{ business }}</a>{% else %}{{ business }}{% endif %}</p>
+            <h2>{{ task.title }}</h2>
+        </div>
+        <p style="white-space:pre-line;margin:0">{{ d.body }}</p>
+        <div class="chips">
+            <span class="badge {{ task.status }}">{{ STATUS[task.status] }}</span>
+            {% if e_status == "disputed" %}<span class="badge-dispute">Disputed · Frozen</span>
+            {% elif e_status == "released" %}<span class="badge-escrow released">Escrow released</span>
+            {% elif e_status == "refunded" %}<span class="badge-escrow refunded">Escrow refunded</span>
+            {% elif unlocked and not finalized %}<span class="badge-escrow">Escrow locked</span>
+            {% elif accepted and not finalized %}<span class="badge locked">Escrow pending</span>{% endif %}
+            {% if task_distance %}<span class="badge" style="text-transform:none">📍 {{ task_distance }}</span>{% endif %}
+            {% if task.location_label %}<span class="badge" style="text-transform:none">{{ task.location_label }}</span>{% endif %}
+        </div>
+    </section>
+    <div class="tile tint-b flex">
+        <span class="muted">Task escrow budget</span>
+        <span class="big">{{ task.budget_paise | rupees }}</span>
+        <span class="muted">100% locked upfront in escrow</span>
+    </div>
+    <div class="tile tint-d flex">
+        <span class="muted">Student payout ({{ stu_pct }}%)</span>
+        <span class="big">{{ e_info.student_payout_paise | rupees }}</span>
+        <span class="muted">{{ fee_pct }}% ({{ e_info.platform_fee_paise | rupees }}) Yuvora commission</span>
+    </div>
+    <div class="tile tint-a flex">
+        <span class="muted">Spots filled</span>
+        <span class="big">{{ accepted }} of {{ task.max_assignees }}</span>
+    </div>
+    <div class="tile {{ 'tint-c' if e_status == 'disputed' else 'tint-a' if unlocked else 'tint-c' }} flex">
+        <span class="muted">Escrow status</span>
+        <span class="big" style="font-size:26px">{{ "Frozen" if e_status == "disputed" else "Released" if e_status == "released" else "Refunded" if e_status == "refunded" else "Locked" if unlocked else "Pending" if accepted else "Open" }}</span>
+        <span class="muted">{{ "Paused for admin review" if e_status == "disputed" else "Settled on verification" if e_status == "released" else "Refunded by admin" if e_status == "refunded" else "Releases on OTP / approval" if unlocked else "Deposit locks match" }}</span>
+    </div>
+
+    {% if d.skills or d.deliverables or d.deadline or d.mode or task.location_label or task_distance %}
+    <div class="panel w4">
+        <div class="fields">
+            {% if d.deliverables %}<div class="full"><h3>What to hand over</h3><p>{{ d.deliverables }}</p></div>{% endif %}
+            {% if d.skills %}<div><h3>Skills needed</h3><div class="chips tags">{% for s in d.skills %}<span class="tag {{ 'hit' if s in my_match }}">{{ s }}</span>{% endfor %}</div>{% if my_match %}<p class="muted" style="margin-top:8px">Green skills are on your profile.</p>{% endif %}</div>{% endif %}
+            {% if d.deadline or d.mode or task.location_label or task_distance %}<div><h3>Timing &amp; location</h3><p>{% if d.deadline %}{{ d.deadline }} ({{ d.due }})<br>{% endif %}{{ d.mode }}{% if task.location_label %}{% if d.mode %} · {% endif %}{{ task.location_label }}{% endif %}{% if task_distance %}<br><span>📍 {{ task_distance }}</span>{% endif %}</p></div>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="tile w2">
+        {% if not current_user %}
+            <h3>Want this task?</h3>
+            <p class="muted">Yuvora protects both sides with 100% upfront escrow: businesses fund the task before work starts, and students receive {{ stu_pct }}% automatically upon verified completion.</p>
+            <p><a class="btn" href="/login">Log in to apply</a> <a class="btn btn-light" href="/signup">Create an account</a></p>
+        {% elif current_user.role == "student" %}
+            {% if my_app and my_app.status == "accepted" %}
+                {% if not unlocked %}
+                    <h3>Match pending escrow</h3>
+                    <p><span class="badge locked">Escrow pending</span> Waiting for the business to deposit <strong>{{ e_info.gross_paise | rupees }}</strong> into Yuvora Escrow.</p>
+                    <p class="muted">Do not start paid deliverables until escrow is locked. Contact details and completion tools unlock automatically once funded.</p>
+                {% else %}
+                    <h3>You are on this task</h3>
+                    <p>
+                        {% if e_status == "disputed" %}
+                            <span class="badge-dispute">Escrow frozen</span>
+                        {% elif finalized or e_status == "released" %}
+                            <span class="badge finalized">Finalized &amp; Released</span>
+                        {% elif e_status == "refunded" %}
+                            <span class="badge-escrow refunded">Escrow refunded</span>
+                        {% else %}
+                            <span class="badge-escrow">Escrow locked</span>
+                        {% endif %}
+                    </p>
+                    {% if business_contact %}
+                        <div class="note" style="margin-bottom:12px">
+                            <strong>Unlocked business contact</strong><br>
+                            {% if business_contact.email %}Email: <a href="mailto:{{ business_contact.email }}">{{ business_contact.email }}</a><br>{% endif %}
+                            {% if business_contact.phone %}Phone: {{ business_contact.phone }}{% if business_contact.address %}<br>{% endif %}{% endif %}
+                            {% if business_contact.address %}Address: {{ business_contact.address }}{% endif %}
+                        </div>
+                    {% endif %}
+                    <p class="muted"><strong>{{ e_info.student_payout_paise | rupees }}</strong> ({{ stu_pct }}%) is protected in Yuvora Escrow and releases automatically on OTP verification, business approval, or after {{ win_hrs }}h of uncontested remote submission.</p>
+                    {% set my_otp = (otp_state or {}).get(current_user.id, {}) %}
+                    {% if open_dispute %}
+                        <p class="note"><strong>Dispute in progress:</strong> OTP verification is paused while an admin reviews this dispute.</p>
+                    {% elif my_otp.get("verified") %}
+                        <p><span class="badge finalized">OTP verified</span>{% if my_otp.get("verified_at") %} <span class="muted">{{ my_otp.get("verified_at").strftime("%d %b %Y, %H:%M") }} UTC</span>{% endif %}</p>
+                        <p class="muted">{{ "This task is finalized and escrow has been released." if finalized else "Your OTP is verified. Waiting for remaining accepted students." }}</p>
+                    {% elif task.status != "cancelled" and not finalized and e_status == "held" %}
+                        <h3 style="margin-top:14px">On-site OTP verification</h3>
+                        {% if otp_error %}<p class="error" role="alert">{{ otp_error }}</p>{% endif %}
+                        <form method="post" action="/tasks/{{ task.id }}/otp/verify">
+                            {{ csrf() }}
+                            <label>Enter the 6-digit completion OTP<input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required></label>
+                            <button class="btn" type="submit" data-party>Verify OTP &amp; release escrow</button>
+                        </form>
+                        {% if my_otp.get("active") or my_otp.get("attempts") %}
+                            <p class="muted" style="margin-top:8px">Attempts used: {{ my_otp.get("attempts", 0) }} / {{ my_otp.get("max_attempts", 5) }}</p>
+                        {% endif %}
+                    {% endif %}
+                {% endif %}
+            {% elif my_app %}
+                <h3>Your application</h3><p><span class="badge {{ my_app.status }}">{{ my_app.status }}</span></p><p class="muted">{{ my_app.pitch }}</p>
+                {% if my_app.status in ["applied", "shortlisted"] %}<form method="post" action="/tasks/{{ task.id }}/withdraw" onsubmit="return confirm('Withdraw your application?')">{{ csrf() }}<button class="btn btn-light btn-small" type="submit">Withdraw application</button></form>{% endif %}
+            {% elif task.status == "open" %}
+                <form method="post" action="/tasks/{{ task.id }}/apply-form" data-moderate-form>
+                    {{ csrf() }}
+                    <label>Why are you a good fit?<textarea name="pitch" rows="3" required minlength="3"></textarea></label>
+                    <p class="error mod-error" role="alert" hidden></p>
+                    <button class="btn" type="submit" data-party>Send application</button>
+                </form>
+            {% else %}
+                <h3>Applications are closed</h3><p><a href="/explore">Find another task</a></p>
+            {% endif %}
+        {% elif owner %}
+            <h3>Escrow &amp; completion controls</h3>
+            {% if legacy_paid and not unlocked %}
+                <p class="note"><strong>Legacy payment on file:</strong> A previous payment record exists, but this match is not unlocked under the current escrow workflow.</p>
+            {% endif %}
+            {% if e_status == "disputed" %}
+                <p><span class="badge-dispute">Escrow frozen — dispute open</span></p>
+                <p class="muted">Approval, OTP generation, and cancellation are paused until a Yuvora Admin resolves the open dispute.</p>
+            {% elif finalized or e_status == "released" %}
+                <p><span class="badge finalized">Finalized &amp; Released</span> Escrow settled ({{ e_info.student_payout_paise | rupees }} to student, {{ e_info.platform_fee_paise | rupees }} platform commission).</p>
+            {% elif e_status == "refunded" %}
+                <p><span class="badge-escrow refunded">Escrow refunded</span> Resolved by admin.</p>
+            {% elif unlocked %}
+                <p><span class="badge-escrow">Escrow locked</span> {{ e_info.gross_paise | rupees }} held safely via Razorpay Route.</p>
+                <p class="muted">Release funds by approving completed work below OR generating the 6-digit on-site completion OTP for the student.</p>
+                {% if can_approve_release %}
+                <form method="post" action="/tasks/{{ task.id }}/escrow/approve-release" style="margin-top:10px" onsubmit="return confirm('Approve work and release {{ e_info.student_payout_paise | rupees }} ({{ stu_pct }}%) to the student?')">
+                    {{ csrf() }}
+                    <button class="btn btn-gold" type="submit">Approve &amp; Release Escrow ({{ e_info.student_payout_paise | rupees }})</button>
+                </form>
+                {% endif %}
+            {% elif upi_waiting %}
+                <p><span class="badge locked">Escrow pending</span> <span class="badge review">Waiting for confirmation</span></p>
+                <p class="muted">We are verifying your {{ e_info.gross_paise | rupees }} UPI escrow deposit (UTR {{ upi_waiting.razorpay_payment_id }}). Match unlocks once confirmed.</p>
+            {% elif task.status in ["assigned", "submitted", "completed"] %}
+                <p><span class="badge locked">Escrow unfunded</span></p>
+                <p class="muted">Deposit <strong>{{ e_info.gross_paise | rupees }}</strong> (100% upfront escrow) to unlock student contact details and begin work. {{ stu_pct }}% goes to the student on verified completion; {{ fee_pct }}% is Yuvora's commission.</p>
+                <a class="btn btn-gold" href="/tasks/{{ task.id }}/pay">Deposit {{ e_info.gross_paise | rupees }} into Escrow</a>
+            {% else %}
+                <p class="muted">Accept a student first, then deposit {{ e_info.gross_paise | rupees }} into Yuvora Escrow to unlock contact details.</p>
+            {% endif %}
+        {% elif manager %}
+            <h3>Admin view</h3>
+            <p>
+                {% if e_status == "disputed" %}
+                    <span class="badge-dispute">Disputed · Frozen</span>
+                {% elif e_status == "released" or finalized %}
+                    <span class="badge-escrow released">Finalized &amp; Released</span>
+                {% elif e_status == "refunded" %}
+                    <span class="badge-escrow refunded">Refunded</span>
+                {% elif unlocked %}
+                    <span class="badge-escrow">Escrow locked</span>
+                {% else %}
+                    <span class="badge locked">Escrow pending</span>
+                {% endif %}
+            </p>
+            <p class="muted">Escrow: {{ e_info.gross_paise | rupees }} ({{ e_info.student_payout_paise | rupees }} student / {{ e_info.platform_fee_paise | rupees }} commission)</p>
+            {% if open_dispute %}
+                <p><a class="btn btn-small" href="/dashboard#disputes">Review in Disputes Dashboard</a></p>
+            {% endif %}
+        {% else %}
+            <h3>Posted by another business</h3><p><a href="/post-task">Post your own task</a></p>
+        {% endif %}
+        {% if manager and task.status == "open" and not accepted and not paid and not unlocked and not finalized and not open_dispute and e_status not in ["held", "disputed"] %}
+            <form method="post" action="/tasks/{{ task.id }}/cancel" style="margin-top:12px" onsubmit="return confirm('Cancel this task?')">
+                {{ csrf() }}<button class="btn btn-light btn-small" type="submit">Cancel task</button>
+            </form>
+        {% endif %}
+    </div>
+
+    {% if manager and unlocked and accepted_students %}
+    <div class="panel w4">
+        <h3>{{ "On-site completion OTP & unlocked contacts" if owner else "Accepted students & OTP status" }}</h3>
+        {% if owner %}
+            <p class="muted">Share each student's 6-digit completion OTP on-site once the work is done. Verifying the OTP finalizes the task and automatically releases <strong>{{ e_info.student_payout_paise | rupees }}</strong> ({{ stu_pct }}%) from escrow.</p>
+            {% if otp_error %}<p class="error" role="alert">{{ otp_error }}</p>{% endif %}
+        {% else %}
+            <p class="muted">Admin overview of unlocked match contacts and OTP verification state. Raw OTP codes are never shown here.</p>
+        {% endif %}
+        {% for a, u in accepted_students %}
+            {% set st = (otp_state or {}).get(u.id, {}) %}
+            <div class="item">
+                <div>
+                    <a href="/students/{{ u.id }}">{{ u.name }}</a>
+                    {% if unlocked and manager and student_emails and student_emails.get(u.id) %}
+                        <div class="muted">Unlocked contact: <a href="mailto:{{ student_emails[u.id] }}">{{ student_emails[u.id] }}</a></div>
+                    {% endif %}
+                    <div class="muted">
+                        {% if st.get("verified") %}
+                            Verified{% if st.get("verified_at") %} on {{ st.get("verified_at").strftime("%d %b %Y, %H:%M") }} UTC{% endif %}
+                        {% elif st.get("active") %}
+                            Active OTP{% if st.get("expires_at") %} · expires {{ st.get("expires_at").strftime("%d %b, %H:%M") }} UTC{% endif %} · Attempts: {{ st.get("attempts", 0) }} / {{ st.get("max_attempts", 5) }}
+                        {% else %}
+                            No active OTP{% if st.get("attempts") %} · Attempts: {{ st.get("attempts", 0) }} / {{ st.get("max_attempts", 5) }}{% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="actions">
+                    {% if open_dispute %}
+                        <span class="badge-dispute">Paused (Dispute)</span>
+                    {% elif st.get("verified") %}
+                        <span class="badge finalized">OTP verified</span>
+                    {% elif owner and task.status in ["assigned", "submitted", "completed"] and e_status == "held" %}
+                        <form method="post" action="/tasks/{{ task.id }}/otp/generate">
+                            {{ csrf() }}
+                            <input type="hidden" name="student_id" value="{{ u.id }}">
+                            <button class="btn btn-small {{ 'btn-light' if st.get('active') else '' }}" type="submit">{{ "Regenerate OTP" if st.get("active") else "Generate completion OTP" }}</button>
+                        </form>
+                    {% elif st.get("active") %}
+                        <span class="badge pending">OTP active</span>
+                    {% else %}
+                        <span class="badge locked">OTP pending</span>
+                    {% endif %}
+                </div>
+                {% if owner and not open_dispute and generated_otps and generated_otps.get(u.id) %}
+                    <div class="note" style="width:100%;margin-top:8px">
+                        <strong>Completion OTP for {{ u.name }}:</strong><br>
+                        <span class="otp-code">{{ generated_otps[u.id] }}</span>
+                        <p class="muted" style="margin:6px 0 0">Share this code on-site only once {{ u.name }} completes the task. Verifying it releases locked escrow automatically.</p>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% elif manager and not owner and accepted_students %}
+    <div class="panel w4">
+        <h3>Accepted students &amp; OTP status</h3>
+        <p class="muted">Escrow is not funded yet. Student contact emails remain hidden until escrow is locked.</p>
+        {% for a, u in accepted_students %}
+            {% set st = (otp_state or {}).get(u.id, {}) %}
+            <div class="item">
+                <div><a href="/students/{{ u.id }}">{{ u.name }}</a><div class="muted">{{ "Verified" if st.get("verified") else "Active OTP" if st.get("active") else "No active OTP" }} · Attempts: {{ st.get("attempts", 0) }} / {{ st.get("max_attempts", 5) }}</div></div>
+                <span class="badge {{ 'finalized' if st.get('verified') else 'pending' if st.get('active') else 'locked' }}">{{ "OTP verified" if st.get("verified") else "OTP active" if st.get("active") else "Escrow pending" }}</span>
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if can_dispute or (task_disputes and (manager or is_accepted_student)) %}
+    <div class="panel w4">
+        <h3>Dispute Protection &amp; Escrow Arbitration</h3>
+        {% if can_dispute %}
+            <p class="muted">If work is not delivered, does not match the brief, or the other party is unresponsive, you can freeze locked escrow for Yuvora Admin review.</p>
+            <details class="dispute-box">
+                <summary>Raise a Dispute (Freeze Escrow)</summary>
+                <form method="post" action="/tasks/{{ task.id }}/dispute" data-moderate-form>
+                    {{ csrf() }}
+                    <label>Reason
+                        <select name="reason_category" required>
+                            <option value="non_delivery">Non-delivery of work</option>
+                            <option value="quality_mismatch">Quality mismatch vs brief</option>
+                            <option value="no_show">Student / party no-show</option>
+                            <option value="business_ghosting">Business ghosting / unresponsive</option>
+                            <option value="safety_conduct">Safety or conduct issue</option>
+                            <option value="other">Other issue</option>
+                        </select>
+                    </label>
+                    <label>Describe what happened (at least 10 characters)
+                        <textarea name="description" rows="3" required minlength="10" maxlength="1500" placeholder="Include dates, agreed deliverables, and any messages or attempts to resolve."></textarea>
+                    </label>
+                    <label>Evidence link (optional — screenshots, Drive/Docs link)
+                        <input name="evidence_url" type="url" maxlength="500" placeholder="https://">
+                    </label>
+                    <p class="error mod-error" role="alert" hidden></p>
+                    <button class="btn btn-small" type="submit" onclick="return confirm('Opening a dispute will freeze locked escrow until a Yuvora Admin resolves it. Continue?')">Freeze Escrow &amp; Open Dispute</button>
+                </form>
+            </details>
+        {% endif %}
+        {% if task_disputes and (manager or is_accepted_student) %}
+            <h3 style="margin-top:16px">Dispute history ({{ task_disputes | length }})</h3>
+            {% for disp in task_disputes %}
+                <div class="dispute-card">
+                    <div class="ai-meta" style="margin-top:0;margin-bottom:6px">
+                        {% if disp.status == "open" %}
+                            <span class="badge-dispute">Open · Escrow Frozen</span>
+                        {% elif disp.status == "resolved_student" %}
+                            <span class="badge-escrow released">Resolved — Released to Student</span>
+                        {% elif disp.status == "resolved_business" %}
+                            <span class="badge-escrow refunded">Resolved — Refunded to Business</span>
+                        {% else %}
+                            <span class="badge">Dismissed</span>
+                        {% endif %}
+                        <span class="badge">{{ reason_labels.get(disp.reason_category, disp.reason_category) }}</span>
+                        <span class="muted">by <strong>{{ (dispute_users or {}).get(disp.opened_by_id, "Participant") }}</strong> ({{ disp.opened_by_role }}){% if disp.created_at %} · {{ disp.created_at.strftime("%d %b %Y, %H:%M") }} UTC{% endif %}</span>
+                    </div>
+                    <p style="margin:0;white-space:pre-line">{{ disp.description }}</p>
+                    {% if disp.evidence_url and disp.evidence_url.lower().startswith(("http://", "https://")) %}
+                        <p style="margin:6px 0 0"><a href="{{ disp.evidence_url }}" target="_blank" rel="noopener noreferrer">View evidence link</a></p>
+                    {% endif %}
+                    {% if disp.resolution_notes %}
+                        <p class="note" style="margin:8px 0 0"><strong>Admin resolution:</strong> {{ disp.resolution_notes }}{% if disp.resolved_at %} <span class="muted">({{ disp.resolved_at.strftime("%d %b %Y, %H:%M") }} UTC)</span>{% endif %}</p>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if manager or my_app %}
+    <div class="panel w2">
+        <h3>{{ "Applicants" if manager else "My application" }} ({{ applications | length }})</h3>
+        {% for a, u in applications %}
+            <div class="item">
+                <div><a href="/students/{{ u.id }}">{{ u.name }}</a> <span class="badge {{ a.status }}">{{ a.status }}</span>{% if unlocked and manager and a.status == "accepted" and student_emails and student_emails.get(u.id) %}<div class="muted"><a href="mailto:{{ student_emails[u.id] }}">{{ student_emails[u.id] }}</a></div>{% endif %}<div class="muted">{{ a.pitch }}</div>{% if manager and matches[u.id] %}<div class="chips tags" style="margin-top:6px">{% for s in matches[u.id] %}<span class="tag hit">{{ s }}</span>{% endfor %}</div>{% endif %}</div>
+                {% if owner and task.status == "open" and a.status in ["applied", "shortlisted"] %}
+                <div class="actions">
+                    {% for decision, text in [("accept", "Accept"), ("shortlist", "Shortlist"), ("reject", "Reject")] if not (decision == "shortlist" and a.status == "shortlisted") %}
+                        <form method="post" action="/tasks/{{ task.id }}/applications/{{ a.id }}/{{ decision }}">{{ csrf() }}<button class="btn btn-small {{ 'btn-light' if decision != 'accept' }}" type="submit">{{ text }}</button></form>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        {% else %}<p class="muted">No applications yet.</p>{% endfor %}
+    </div>
+    <div class="panel w2">
+        <h3>{{ "Submitted work" if manager else "My work" }} ({{ submissions | length }})</h3>
+        {% if my_app and my_app.status == "accepted" and task.status not in ["completed", "finalized", "cancelled"] and not open_dispute and not (submissions and submissions[0][0].status == "accepted") %}
+            <form method="post" action="/tasks/{{ task.id }}/submit-form" data-moderate-form>
+                {{ csrf() }}
+                <label>Link to your work<input name="submission_url" type="url" placeholder="https://"></label>
+                <label>Notes<textarea name="notes" rows="2"></textarea></label>
+                <p class="error mod-error" role="alert" hidden></p>
+                <button class="btn" type="submit" data-party>Submit work</button>
+            </form>
+        {% endif %}
+        {% for s, u in submissions %}
+            <div class="item" style="display:block">
+                <strong>Version {{ s.version }}</strong> by {{ u.name }} <span class="badge {{ s.status }}">{{ "Waiting for review" if s.status == "draft" else s.status.replace("_", " ") }}</span><br>
+                {% if s.submission_url %}{% if s.submission_url.lower().startswith(("http://", "https://")) %}<a href="{{ s.submission_url }}" target="_blank" rel="noopener noreferrer">{{ s.submission_url }}</a>{% else %}{{ s.submission_url }}{% endif %}{% endif %}
+                <div class="muted">{{ s.notes }}</div>
+                {% if s.feedback %}<p class="note"><strong>Feedback:</strong> {{ s.feedback }}</p>{% endif %}
+                {% if owner and s.status == "draft" and task.status not in ["completed", "finalized", "cancelled"] %}
+                    {% if open_dispute %}
+                        <p class="muted" style="margin:8px 0 0">Review actions are paused while a dispute is open.</p>
+                    {% else %}
+                        <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/accept" style="margin:10px 0">{{ csrf() }}<button class="btn btn-small" type="submit">Approve work &amp; release escrow</button></form>
+                        <form method="post" action="/tasks/{{ task.id }}/submissions/{{ s.id }}/request-changes" data-moderate-form>
+                            {{ csrf() }}
+                            <label>What should change?<textarea name="feedback" rows="2" required></textarea></label>
+                            <p class="error mod-error" role="alert" hidden></p>
+                            <button class="btn btn-light btn-small" type="submit">Request changes</button>
+                        </form>
+                    {% endif %}
+                {% endif %}
+            </div>
+        {% else %}<p class="muted">Nothing submitted yet.</p>{% endfor %}
+    </div>
+    {% endif %}
+    {% if owner and task.status == "open" and not accepted and not paid and not unlocked and not finalized and not open_dispute %}
+    <details class="panel w4" style="align-self:start">
+        <summary><strong>Edit this task</strong></summary>
+        <form method="post" action="/tasks/{{ task.id }}/edit" style="margin-top:14px" data-moderate-form>
+            {{ csrf() }}
+            <label>Title<input name="title" required minlength="3" maxlength="160" value="{{ task.title }}"></label>
+            <label>Description and details<textarea name="description" rows="7" required minlength="5">{{ task.description }}</textarea></label>
+            <label>Budget in ₹<input name="budget_rupees" type="number" min="1" max="500000" step="0.01" required value="{{ task.budget_paise / 100 }}"></label>
+            <p class="error mod-error" role="alert" hidden></p>
+            <button class="btn" type="submit">Save changes</button>
+        </form>
+    </details>
+    {% endif %}
+</div>
+{% if similar %}
+<div class="section"><h2>Similar open tasks</h2></div>
+<div class="card-grid">{% for s in similar %}{{ task_tile(s, names) }}{% endfor %}</div>
+{% endif %}
+{% endblock %}
+{% block script %}
+{% if current_user %}
+<script>
+(function () {
+    var csrf = {{ csrf_token | tojson }};
+    function postModerate(text, cb) {
+        if (window.fetch) {
+            window.fetch("/api/moderate", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+                body: JSON.stringify({ text: text })
+            }).then(function (res) {
+                return res.json().catch(function () { return {}; }).then(function (data) {
+                    cb(null, res.status, data);
+                });
+            }).catch(function (err) { cb(err, 0, {}); });
+            return;
+        }
+        try {
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", "/api/moderate", true);
+            xhr.withCredentials = true;
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.setRequestHeader("X-CSRF-Token", csrf);
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== 4) return;
+                var data = {};
+                try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
+                cb(null, xhr.status, data);
+            };
+            xhr.onerror = function () { cb(new Error("Network error"), 0, {}); };
+            xhr.send(JSON.stringify({ text: text }));
+        } catch (err) {
+            cb(err, 0, {});
+        }
+    }
+
+    var forms = document.querySelectorAll("form[data-moderate-form]");
+    for (var i = 0; i < forms.length; i++) {
+        (function (form) {
+            var errBox = form.querySelector(".mod-error");
+            if (!errBox) return;
+            var timer = null, flagged = false, dirty = false;
+            function gatherText() {
+                var els = form.querySelectorAll("textarea, input[type='text'], input:not([type])");
+                var parts = [];
+                for (var j = 0; j < els.length; j++) {
+                    if (els[j].value) parts.push(els[j].value);
+                }
+                return parts.join("\n");
+            }
+            function check(cb) {
+                var text = gatherText().trim();
+                dirty = false;
+                if (!text) {
+                    flagged = false;
+                    errBox.hidden = true;
+                    errBox.textContent = "";
+                    if (cb) cb(true);
+                    return;
+                }
+                postModerate(text, function (err, status, data) {
+                    if (err) {
+                        if (cb) cb(true);
+                        return;
+                    }
+                    flagged = (data && (data.ok === false || data.flagged === true)) || status === 400;
+                    if (flagged) {
+                        errBox.textContent = (data && (data.message || data.detail)) || "Please remove inappropriate or offensive language before submitting.";
+                        errBox.hidden = false;
+                        if (cb) cb(false);
+                        return;
+                    }
+                    errBox.hidden = true;
+                    errBox.textContent = "";
+                    if (cb) cb(true);
+                });
+            }
+            form.addEventListener("input", function () {
+                dirty = true;
+                clearTimeout(timer);
+                timer = setTimeout(function () { check(); }, 300);
+            });
+            form.addEventListener("blur", function () {
+                if (dirty) { clearTimeout(timer); check(); }
+            }, true);
+            form.addEventListener("submit", function (e) {
+                if (dirty) {
+                    e.preventDefault();
+                    clearTimeout(timer);
+                    check(function (clean) {
+                        if (clean) form.submit();
+                        else errBox.hidden = false;
+                    });
+                    return;
+                }
+                if (flagged) {
+                    e.preventDefault();
+                    errBox.hidden = false;
+                }
+            });
+        })(forms[i]);
+    }
+})();
+</script>
+{% endif %}
+{% endblock %}

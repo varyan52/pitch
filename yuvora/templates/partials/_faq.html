@@ -1,0 +1,13 @@
+{% set stu_pct = student_percent_str | default("83.3") %}
+{% set fee_pct = fee_percent_str | default("16.7") %}
+{% set win_hrs = auto_release_window_hours | default(48) %}
+{% for q, a in [
+    ("Who can apply to tasks?", "Anyone with a student account. Verified profiles also appear in the student list that businesses browse."),
+    ("How do I get verified?", "Fill in your profile and add or upload your college ID for an instant AI pre-check. A Yuvora admin then reviews and approves or rejects it."),
+    ("How do payments & escrow work on Yuvora?", "Yuvora uses 100% upfront escrow powered by Razorpay Route. After accepting a student, the business deposits 100% of the task budget upfront into escrow — " ~ stu_pct ~ "% is held for the student and " ~ fee_pct ~ "% is Yuvora's platform commission. Funds release only upon verified completion."),
+    ("How does a task get finalized and paid out?", "For on-site work, the business generates a 6-digit completion OTP on the task page and the student enters it to finalize and release escrow. For remote work, the business can approve & release escrow directly — and if the business goes unresponsive after submission, locked escrow auto-releases after " ~ win_hrs ~ " hours unless changes or a dispute are raised."),
+    ("What if there is a dispute or someone ghosts?", "Either the business or the accepted student can click 'Raise a Dispute (Freeze Escrow)' on the task page before release. This immediately freezes payout and pauses the " ~ win_hrs ~ "-hour timer until a Yuvora Admin reviews evidence and resolves the dispute."),
+    ("When are contact details shared?", "Only after a business accepts a student and funds 100% upfront task escrow to unlock the match."),
+    ("Can a task be edited or cancelled?", "Yes, as long as no student has been accepted and task escrow has not been funded yet. Once escrow is locked, cancellations go through dispute resolution for admin review.")] %}
+<details class="faq"><summary>{{ q }}</summary><p>{{ a }}</p></details>
+{% endfor %}

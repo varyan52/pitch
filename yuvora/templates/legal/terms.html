@@ -1,0 +1,120 @@
+{% extends "layouts/base.html" %}
+{% block title %}Terms of Service — Yuvora{% endblock %}
+{% block style %}
+<style>
+    .legal-nav { margin-bottom: 16px; }
+    .legal-doc { max-width: 860px; }
+    .legal-section { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--line); }
+    .legal-section:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+    .legal-list { margin: 0 0 12px; padding-left: 20px; }
+    .legal-list li { margin-bottom: 7px; }
+    .legal-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: #e5e3ff; margin-top: 4px; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <h1>Terms of Service</h1>
+    <p>Rules, escrow protection terms, and responsibilities for students and businesses on Yuvora.</p>
+    <div class="legal-meta">
+        <span>Operator: {{ legal_entity }}</span>
+        <span>Effective date: {{ effective_date }}</span>
+    </div>
+</section>
+
+<nav class="chips legal-nav" aria-label="Legal policies">
+    <a class="pill {{ 'on' if active_legal == 'privacy' else '' }}" href="/privacy"{% if active_legal == 'privacy' %} aria-current="page"{% endif %}>Privacy Policy</a>
+    <a class="pill {{ 'on' if active_legal == 'terms' else '' }}" href="/terms"{% if active_legal == 'terms' %} aria-current="page"{% endif %}>Terms of Service</a>
+    <a class="pill {{ 'on' if active_legal == 'refunds' else '' }}" href="/refunds"{% if active_legal == 'refunds' %} aria-current="page"{% endif %}>Refund &amp; Cancellation</a>
+    <a class="pill {{ 'on' if active_legal == 'contact' else '' }}" href="/contact"{% if active_legal == 'contact' %} aria-current="page"{% endif %}>Contact &amp; Grievance</a>
+</nav>
+
+<div class="note" style="margin-bottom:16px">
+    <strong>Escrow-Protected Split-Settlement (Razorpay Route):</strong> Businesses deposit <strong>100% of the task budget upfront</strong> into Yuvora Escrow via Razorpay Checkout / Route (<code>on_hold</code> split settlement). Upon verified completion, the student receives <strong>{{ student_percent_str | default("83.3") }}%</strong> and Yuvora retains a <strong>{{ fee_percent_str | default("16.7") }}%</strong> platform commission. Funds stay locked until verified release and freeze immediately if either party opens a dispute.
+</div>
+
+<article class="panel">
+    <div class="legal-doc">
+        <section class="legal-section">
+            <h2>1. Acceptance of Terms</h2>
+            <p>These Terms of Service (&ldquo;Terms&rdquo;) govern your access to and use of Yuvora, operated by <strong>{{ legal_entity }}</strong> ({{ business_address }}). By creating an account, signing in with Google, posting a task, funding escrow, or applying for work on Yuvora, you agree to be bound by these Terms, our <a href="/privacy">Privacy Policy</a>, and our <a href="/refunds">Cancellation &amp; Refund Policy</a>.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>2. Escrow-Style Razorpay Route Split-Settlement Model</h2>
+            <ul class="legal-list">
+                <li><strong>100% Upfront Escrow Deposit:</strong> When a business accepts a student for a task, the business deposits <strong>100% of the agreed task budget upfront</strong> via Razorpay Checkout / Route (<code>on_hold</code> split settlement) or verified UPI escrow. Funding escrow unlocks the match and reveals counterparty contact details for task coordination.</li>
+                <li><strong>Transparent Split ({{ student_percent_str | default("83.3") }}% / {{ fee_percent_str | default("16.7") }}%):</strong> Of the locked task budget, <strong>{{ student_percent_str | default("83.3") }}%</strong> is held for the accepted student(s) and <strong>{{ fee_percent_str | default("16.7") }}%</strong> (subject to the stated platform minimum) is Yuvora&rsquo;s platform commission covering verification, escrow holding, moderation, and dispute arbitration.</li>
+                <li><strong>No Bypass or Side-Dealing:</strong> All payments for tasks matched on Yuvora must flow through Yuvora Escrow. Soliciting or moving matched task payments off-platform to circumvent escrow protection or platform commission violates these Terms and voids dispute protection.</li>
+                <li><strong>Independent Contractors:</strong> Students perform tasks as independent micro-project contributors, not employees of {{ legal_entity }} or the posting business.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>3. Escrow Release Conditions &amp; Ghosting Protection</h2>
+            <p>Locked escrow funds are released to the student (<strong>{{ student_percent_str | default("83.3") }}%</strong>) and Yuvora commission settled (<strong>{{ fee_percent_str | default("16.7") }}%</strong>) only when one of the following verified completion triggers occurs:</p>
+            <ul class="legal-list">
+                <li><strong>On-Site 6-Digit Completion OTP Verification:</strong> For on-site or hybrid tasks, the business generates a single-use 6-digit completion OTP on Yuvora after verifying completion and shares it with the student; entering the valid OTP finalizes the task and releases locked escrow.</li>
+                <li><strong>Business Approval of Submitted Work:</strong> For remote or submitted deliverables, the business clicks <em>Approve &amp; Release Escrow</em> (or approves the submission) to finalize the task and immediately trigger payout release.</li>
+                <li><strong>{{ auto_release_window_hours | default(48) }}-Hour Automatic Release (Ghosting Guardrail):</strong> When a student submits deliverables on a funded remote task, a <strong>{{ auto_release_window_hours | default(48) }}-hour review window</strong> starts. If the business neither approves the work, requests revisions (which pauses the timer), nor opens a dispute within {{ auto_release_window_hours | default(48) }} hours, the locked escrow automatically releases to the student so students are protected from client ghosting.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>4. Dispute Freeze &amp; Admin Arbitration</h2>
+            <ul class="legal-list">
+                <li><strong>Right to Freeze Escrow:</strong> At any time while escrow is held and before final release, either the business or an accepted student may open a formal dispute on the task page with a reason category, written explanation, and optional evidence URL.</li>
+                <li><strong>Immediate Freeze:</strong> Opening a dispute immediately freezes the locked escrow, blocks OTP/approval release and cancellation, and pauses the {{ auto_release_window_hours | default(48) }}-hour auto-release clock until an administrator resolves the case.</li>
+                <li><strong>Binding Admin Enforcement:</strong> Yuvora Admin reviews task terms, submissions, timestamps, and submitted evidence and enforces one of three outcomes:
+                    <ul>
+                        <li><strong>Release Escrow to Student ({{ student_percent_str | default("83.3") }}%):</strong> Finalizes the task and releases payout to the student.</li>
+                        <li><strong>Refund Escrow to Business (100%):</strong> Cancels the task and refunds the full escrow deposit to the business&rsquo;s original payment method.</li>
+                        <li><strong>Dismiss Dispute &amp; Resume Escrow:</strong> Restores the held escrow and resumes normal task completion (and the {{ auto_release_window_hours | default(48) }}-hour review timer if work is submitted).</li>
+                    </ul>
+                </li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>5. Eligibility &amp; Account Verification</h2>
+            <ul class="legal-list">
+                <li><strong>Students:</strong> You must be at least 18 years old (or an enrolled college/university student legally permitted to perform freelance micro-tasks) and provide accurate college, degree, skills, city, payout details (UPI/bank or optional Razorpay Route Linked Account ID), and valid institutional ID proof for verification.</li>
+                <li><strong>Businesses:</strong> You must be an authorized representative of a genuine business or organization and provide truthful legal business name, active contact phone number, full physical address, and valid 6-digit Indian pincode before posting any task.</li>
+                <li><strong>Account Security:</strong> You are responsible for maintaining the confidentiality of your credentials and for all activity under your account.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>6. Acceptable Use &amp; Content Moderation</h2>
+            <p>To keep Yuvora safe for students and businesses, you agree <strong>not</strong> to:</p>
+            <ul class="legal-list">
+                <li>Post, submit, or send abusive, offensive, defamatory, hateful, harassing, obscene, or discriminatory language (in English, Hindi/Hinglish, or any other language).</li>
+                <li>Publish fraudulent, misleading, illegal, unsafe, or exploitative tasks, or ask students to pay upfront registration fees, deposits, or security money.</li>
+                <li>File bad-faith disputes, fabricate evidence, manipulate completion OTPs, bypass Yuvora Escrow, or scrape user profiles and contact details.</li>
+                <li>Impersonate another individual, college, or business.</li>
+            </ul>
+            <p>Yuvora uses automated and manual moderation to block inappropriate content and may remove listings or suspend accounts that violate these rules without prior notice.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>7. Intellectual Property</h2>
+            <p>Unless agreed otherwise in writing between the business and the student, ownership of final task deliverables transfers to the business upon verified escrow release for that task. Yuvora&rsquo;s brand, interface, software, and content remain the property of {{ legal_entity }}.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>8. Limitation of Liability &amp; Disclaimers</h2>
+            <p>Yuvora is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis. While we verify profiles and provide escrow split-settlement and dispute arbitration, we do not guarantee the offline conduct or uninterrupted availability of any user.</p>
+            <p>To the maximum extent permitted by Indian law, {{ legal_entity }} shall not be liable for any indirect, incidental, special, or consequential damages. Our total aggregate liability for any claim relating to a specific task shall not exceed the platform commission actually retained by {{ legal_entity }} for that task.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>9. Governing Law &amp; Jurisdiction</h2>
+            <p>These Terms are governed by and construed in accordance with the laws of <strong>India</strong>. Subject to applicable consumer protection laws, any disputes arising out of or in connection with these Terms or your use of Yuvora shall be subject to the exclusive jurisdiction of the competent courts in <strong>Maharashtra, India</strong>.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>10. Changes &amp; Contact</h2>
+            <p>We may update these Terms periodically and will revise the effective date above when changes are posted. Continued use of Yuvora after an update indicates acceptance of the revised Terms. Questions may be sent to <a href="mailto:{{ support_email }}">{{ support_email }}</a> or via our <a href="/contact">Contact &amp; Grievance</a> page.</p>
+        </section>
+    </div>
+</article>
+{% endblock %}

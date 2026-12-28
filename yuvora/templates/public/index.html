@@ -1,0 +1,91 @@
+{% extends "layouts/base.html" %}
+{% from "partials/_macros.html" import task_tile %}
+{% block content %}
+<div class="bento">
+    <section class="tile star w2 h2 flex">
+        <div>
+            <h1>Your time deserves to earn.</h1>
+            <p class="typed">Get paid to <span id="typed" data-words="design posters|edit reels|clean up sheets|write captions|build pitch decks|research markets">design posters</span>{% if current_user and current_user.role == "student" %}<i aria-hidden="true"></i>{% endif %}</p>
+            <p style="margin-top:14px">Short paid tasks for college students. Quick, affordable help for local businesses.</p>
+        </div>
+        <form class="actions" action="/explore" role="search">
+            <input name="q" placeholder="Search tasks: poster, Excel, video" aria-label="Search tasks" style="flex:1;min-width:180px;margin:0">
+            <button class="btn btn-gold" type="submit">Search</button>
+        </form>
+        <div class="actions">
+            {% if not current_user %}
+                <a class="btn btn-gold" href="/signup">Join as a student</a>
+                <a class="btn btn-light" href="/signup?role=business">Hire a student</a>
+            {% else %}
+                <a class="btn btn-gold" href="/dashboard">Open my dashboard</a>
+            {% endif %}
+        </div>
+    </section>
+    {% if star %}
+    <a class="tile w2 tint-b" href="/tasks/{{ star.id }}/view">
+        <div>
+            <p class="muted">Best paying task right now</p>
+            <h2>{{ star.title }}</h2>
+        </div>
+        <span class="big" data-count="{{ star.budget_paise // 100 }}" data-unit="₹">{{ star.budget_paise | rupees }}</span>
+    </a>
+    {% endif %}
+    <a class="tile tint-a" href="/explore">
+        <span class="big" data-count="{{ open_count }}">{{ open_count }}</span>
+        <h3>Open tasks worth {{ open_value | rupees }}</h3>
+    </a>
+    {% if current_user and current_user.role == "student" %}
+    <a class="tile tint-c" href="/dashboard"><p class="muted">Get verified, get picked</p><h3>Complete your profile</h3></a>
+    {% else %}
+    <a class="tile tint-c" href="{{ '/post-task' if current_user and current_user.role == 'business' else '/signup?role=business' }}"><p class="muted">For businesses</p><h3>Post a task in two minutes</h3></a>
+    {% endif %}
+</div>
+
+
+
+{% if current_user and current_user.role == "student" %}
+{% if tasks %}
+<div class="marquee" aria-label="Open tasks">
+    <div>
+        {% for copy in [1, 2] %}{% for t in tasks %}<a href="/tasks/{{ t.id }}/view" {% if copy == 2 %}aria-hidden="true" tabindex="-1"{% endif %}>{{ t.title }} <b>{{ t.budget_paise | rupees }}</b></a>{% endfor %}{% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="panel playground" id="playground">
+    <p class="muted">Grab a skill and throw it. Tap one to see its tasks.</p>
+    {% for s in ["Canva", "Excel", "Reels", "Research", "Writing", "PowerPoint", "Instagram", "Figma", "Data entry", "Video", "Poster", "Python"] %}<a class="bubble" href="/explore?q={{ s | urlencode }}" draggable="false">{{ s }}</a>{% endfor %}
+</div>
+{% endif %}
+
+<div class="section"><h2 id="tasks">Latest tasks</h2><a href="/explore">See every task</a></div>
+<div class="bento">
+    {% for t in tasks %}
+        {{ task_tile(t, names, "", false, counts) }}
+    {% else %}
+        <div class="tile w4"><h3>No open tasks yet</h3><p class="muted">New tasks show up here as businesses post them.</p></div>
+    {% endfor %}
+</div>
+
+<div class="section"><h2>Find work by skill</h2></div>
+<div class="bento" style="grid-auto-rows:minmax(96px,auto)">
+    {% for name, n in categories %}
+        <a class="tile {{ ['tint-d', 'tint-a', 'tint-b', 'tint-c'][loop.index0 % 4] }}" href="/explore?cat={{ name | urlencode }}"><span class="emoji" aria-hidden="true">{{ ["⌨️", "🔍", "🎨", "📱", "📊", "🎬", "📣", "✍️", "🤖", "🗂️"][loop.index0 % 10] }}</span><h3>{{ name }}</h3><span class="muted">{{ n }} open</span></a>
+    {% endfor %}
+</div>
+
+<div class="section"><h2>How Yuvora works</h2><a href="/about">More about us</a></div>
+<div class="bento">
+    {% set stu_pct = student_percent_str | default("83.3") %}
+    {% set fee_pct = fee_percent_str | default("16.7") %}
+    {% set win_hrs = auto_release_window_hours | default(48) %}
+    {% for heading, steps, label, url in [
+        ("For students", ["Add your college, skills, and ID verification.", "Apply with a short pitch and wait for 100% upfront escrow to lock.", "Submit your work or verify the on-site 6-digit completion OTP.", "Receive " ~ stu_pct ~ "% automatically from escrow on approval, OTP, or " ~ win_hrs ~ "h auto-release."], "Join as a student", "/signup"),
+        ("For businesses", ["Describe the task and set a fixed budget (or use our AI Brief Builder).", "Accept a verified student whose skills fit.", "Deposit 100% upfront into Yuvora Escrow via Razorpay Route (" ~ fee_pct ~ "% commission).", "Approve work or share the completion OTP to release escrow — or open a dispute if needed."], "Hire a student", "/signup?role=business")] %}
+        <div class="panel w2"><h3>{{ heading }}</h3><ol style="padding-left:20px">{% for s in steps %}<li style="margin-bottom:6px">{{ s }}</li>{% endfor %}</ol>{% if not current_user %}<a class="btn" href="{{ url }}">{{ label }}</a>{% endif %}</div>
+    {% endfor %}
+</div>
+
+<div class="section"><h2>Common questions</h2><a href="/faq">All questions</a></div>
+<div class="panel">{% include "partials/_faq.html" %}</div>
+{% endblock %}

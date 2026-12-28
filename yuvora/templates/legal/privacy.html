@@ -1,0 +1,138 @@
+{% extends "layouts/base.html" %}
+{% block title %}Privacy Policy — Yuvora{% endblock %}
+{% block style %}
+<style>
+    .legal-nav { margin-bottom: 16px; }
+    .legal-doc { max-width: 860px; }
+    .legal-section { padding-top: 18px; margin-top: 18px; border-top: 1px solid var(--line); }
+    .legal-section:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+    .legal-list { margin: 0 0 12px; padding-left: 20px; }
+    .legal-list li { margin-bottom: 7px; }
+    .legal-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: #e5e3ff; margin-top: 4px; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="tile star banner">
+    <h1>Privacy Policy</h1>
+    <p>How {{ legal_entity }} collects, protects, and uses your information on Yuvora.</p>
+    <div class="legal-meta">
+        <span>Effective date: {{ effective_date }}</span>
+        <span>Governing framework: India DPDP Act, 2023</span>
+    </div>
+</section>
+
+<nav class="chips legal-nav" aria-label="Legal policies">
+    <a class="pill {{ 'on' if active_legal == 'privacy' else '' }}" href="/privacy"{% if active_legal == 'privacy' %} aria-current="page"{% endif %}>Privacy Policy</a>
+    <a class="pill {{ 'on' if active_legal == 'terms' else '' }}" href="/terms"{% if active_legal == 'terms' %} aria-current="page"{% endif %}>Terms of Service</a>
+    <a class="pill {{ 'on' if active_legal == 'refunds' else '' }}" href="/refunds"{% if active_legal == 'refunds' %} aria-current="page"{% endif %}>Refund &amp; Cancellation</a>
+    <a class="pill {{ 'on' if active_legal == 'contact' else '' }}" href="/contact"{% if active_legal == 'contact' %} aria-current="page"{% endif %}>Contact &amp; Grievance</a>
+</nav>
+
+<div class="bento" style="grid-auto-rows:minmax(110px,auto)">
+    <div class="tile tint-a flex">
+        <span class="muted">Location privacy</span>
+        <strong>~1.1 km rounded grid</strong>
+        <span class="muted">Exact student GPS is never stored or displayed.</span>
+    </div>
+    <div class="tile tint-d flex">
+        <span class="muted">Payout privacy</span>
+        <strong>Settlement only</strong>
+        <span class="muted">Student UPI handles &amp; Route IDs are never shown publicly.</span>
+    </div>
+    <div class="tile tint-b flex">
+        <span class="muted">Cookies &amp; ads</span>
+        <strong>Essential cookies only</strong>
+        <span class="muted">No ad trackers and zero sale of personal data.</span>
+    </div>
+    <div class="tile tint-c flex">
+        <span class="muted">Payment security</span>
+        <strong>No card or PIN storage</strong>
+        <span class="muted">Razorpay Route handles escrow; we store only metadata.</span>
+    </div>
+</div>
+
+<article class="panel">
+    <div class="legal-doc">
+        <section class="legal-section">
+            <h2>1. Who We Are &amp; Scope</h2>
+            <p>This Privacy Policy explains how <strong>{{ legal_entity }}</strong> (&ldquo;Yuvora&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;), operating from {{ business_address }}, collects, uses, stores, and protects personal data when students, businesses, and visitors use the Yuvora web platform.</p>
+            <p>By creating an account or using Yuvora, you acknowledge the data practices described in this policy alongside our <a href="/terms">Terms of Service</a>.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>2. Information We Collect</h2>
+            <ul class="legal-list">
+                <li><strong>Account Credentials:</strong> Your full name, email address, account role (student or business), and password. Passwords are stored exclusively as <strong>Argon2id</strong> cryptographic hashes — plaintext passwords are never stored or readable by us. We also record the UTC timestamp when you accept our Terms of Service and Privacy Policy.</li>
+                <li><strong>Google Sign-In (OAuth 2.0) Data:</strong> If you sign in with Google, we receive only your basic profile information (name, email address, and Google account ID) solely to authenticate your account and create your Yuvora session. We do not access your Gmail, Drive, Calendar, or Contacts; we never sell, rent, or transfer Google user data for advertising; and you can revoke access at any time from your Google Account permissions or by requesting account deletion.</li>
+                <li><strong>Student Profile, Payout &amp; Location Data:</strong> College name, degree or stream, graduation year, skills, city, optional pincode, optional portfolio link, college ID verification link/upload (visible only to you and Yuvora administrators for verification), payout details (preferred payout method, UPI/bank handle, and optional <strong>Razorpay Route Linked Account ID</strong> <code>acc_...</code> collected solely for settling your {{ student_percent_str | default("83.3") }}% escrow payouts), and approximate location coordinates for &ldquo;Near me&rdquo; task matching. Student coordinates are rounded to <strong>~1.1 km</strong> (2 decimal places) before storage — exact GPS coordinates and residential addresses are never stored or shared. Your payout handle and Razorpay Route Account ID are kept private and never shown publicly.</li>
+                <li><strong>Business Profile Data:</strong> Legal business name, display name, active contact phone number, business street address, city, state, 6-digit Indian pincode, and optional GST/registration number and website. These details are collected to verify business legitimacy and protect students against scams. Your exact business address and phone number are revealed to accepted students only after escrow is funded and the match is unlocked.</li>
+                <li><strong>Escrow Payment &amp; Dispute Metadata:</strong> Yuvora processes 100% upfront task escrow deposits and {{ student_percent_str | default("83.3") }}% / {{ fee_percent_str | default("16.7") }}% split settlements through Razorpay / Razorpay Route (or verified UPI escrow). We store only transaction metadata — such as Razorpay order ID, payment ID, Route transfer ID, refund ID, UTR reference, split amounts, hold/release timestamps, and dispute records (reason category, description, optional evidence links, and admin resolution notes). Yuvora <strong>never</strong> collects, views, or stores credit/debit card numbers, CVVs, UPI PINs, or netbanking credentials.</li>
+                <li><strong>Public Leaderboard:</strong> Our public <a href="/leaderboard">Leaderboard</a> displays only PII-free achievement metrics (display name, college/city, verification badge, top skills, and completed/finalized task counts). Personal emails, phone numbers, street addresses, payment handles, and Razorpay Route Account IDs are never shown on the leaderboard.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>3. How We Use Your Data</h2>
+            <ul class="legal-list">
+                <li>Authenticate accounts, protect sessions, and enforce role-based access controls.</li>
+                <li>Verify student college status and business legal profiles to keep the marketplace safe.</li>
+                <li>Rank and filter nearby on-site or hybrid tasks and student talent using privacy-rounded location data.</li>
+                <li>Lock upfront escrow deposits, settle {{ student_percent_str | default("83.3") }}% student payouts via Razorpay Route or saved payout handles upon verified completion (OTP, approval, or {{ auto_release_window_hours | default(48) }}-hour auto-release), and adjudicate disputes fairly.</li>
+                <li>Run automated and manual content moderation to prevent offensive, fraudulent, or unsafe listings.</li>
+                <li>Send essential task, verification, escrow, and dispute notifications and respond to support or grievance requests.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>4. Cookies &amp; Browser Storage</h2>
+            <p>Yuvora uses <strong>essential cookies only</strong> to operate the platform securely:</p>
+            <ul class="legal-list">
+                <li><strong>Session Cookie (<code>yuvora_session</code>):</strong> HttpOnly, SameSite=Lax signed token that keeps you logged in (12 hours for administrators, 7 days for students and businesses) and is invalidated server-side immediately on logout or password change.</li>
+                <li><strong>CSRF Protection Cookie (<code>yuvora_csrf</code>):</strong> Protects form submissions and API actions against cross-site request forgery.</li>
+                <li><strong>OAuth State Cookie (<code>yuvora_oauth</code>):</strong> Temporary cookie used strictly during Google Sign-In state verification.</li>
+            </ul>
+            <p>We also use minimal browser <code>localStorage</code> solely to remember your light/dark theme, student motion preference, and location-banner dismissal. We do <strong>not</strong> use third-party advertising trackers, behavioral profiling, or cross-site tracking cookies.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>5. Data Sharing &amp; Disclosure</h2>
+            <p>We do not sell your personal data. We share information only in these limited circumstances:</p>
+            <ul class="legal-list">
+                <li><strong>Matched Counterparties (Post-Escrow Unlock Only):</strong> Once a business funds upfront escrow to unlock an accepted match, the accepted student receives the business&rsquo;s direct contact email, phone number, and venue address for task coordination, and the business receives the accepted student&rsquo;s contact email. Student payout handles and Razorpay Route Account IDs are used strictly for settlement and are never exposed publicly.</li>
+                <li><strong>Service Providers:</strong> Trusted infrastructure and payment partners — including Razorpay &amp; Razorpay Route (escrow collection, split-settlement payouts, and refunds) and Google (optional OAuth authentication) — strictly as necessary to deliver those services.</li>
+                <li><strong>Legal &amp; Safety Compliance:</strong> When required to comply with applicable Indian law, court orders, lawful regulatory requests, or to investigate fraud and protect user safety.</li>
+            </ul>
+        </section>
+
+        <section class="legal-section">
+            <h2>6. Data Security &amp; Retention</h2>
+            <p>We apply defense-in-depth technical safeguards including Argon2id password hashing, HttpOnly/Secure cookies, CSRF protection, rate limiting, security headers, and server-side token-version revocation on logout and password updates.</p>
+            <p>We retain personal data only as long as your account remains active or as necessary to fulfill legal, accounting, dispute-audit, and fraud-prevention obligations under applicable Indian law. You can clear your saved location coordinates at any time from Explore, Talent, or your Dashboard.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>7. Your Rights Under India&rsquo;s DPDP Act, 2023</h2>
+            <p>Under the Digital Personal Data Protection (DPDP) Act, 2023, you have the right to:</p>
+            <ul class="legal-list">
+                <li><strong>Access:</strong> Request a summary of the personal data we hold about you and how it is processed.</li>
+                <li><strong>Correction &amp; Updating:</strong> Correct or update inaccurate or incomplete profile data directly in your Dashboard or by contacting us.</li>
+                <li><strong>Withdraw Consent:</strong> Withdraw optional consent (such as clearing saved location or revoking Google Sign-In) at any time.</li>
+                <li><strong>Erasure:</strong> Request deletion of your account and associated personal data (subject to statutory retention requirements for escrow, dispute, and audit logs).</li>
+                <li><strong>Grievance Redressal:</strong> Lodge a complaint with our Grievance Officer for timely resolution.</li>
+            </ul>
+            <p>To exercise any of these rights, email <a href="mailto:{{ support_email }}">{{ support_email }}</a> from your registered email address.</p>
+        </section>
+
+        <section class="legal-section">
+            <h2>8. Grievance Officer &amp; Contact</h2>
+            <div class="note">
+                <strong>{{ grievance_officer }}</strong> — {{ legal_entity }}<br>
+                Email: <a href="mailto:{{ support_email }}">{{ support_email }}</a><br>
+                {% if support_phone %}Phone: {{ support_phone }}<br>{% endif %}
+                Address: {{ business_address }}<br>
+                <span class="muted">See full response and resolution timelines on our <a href="/contact">Contact &amp; Grievance</a> page.</span>
+            </div>
+        </section>
+    </div>
+</article>
+{% endblock %}

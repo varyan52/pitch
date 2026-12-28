@@ -1,0 +1,24 @@
+{% extends "layouts/base.html" %}
+{% block title %}About — Yuvora{% endblock %}
+{% block content %}
+{% set stu_pct = student_percent_str | default("83.3") %}
+{% set fee_pct = fee_percent_str | default("16.7") %}
+{% set win_hrs = auto_release_window_hours | default(48) %}
+<div class="bento">
+    <section class="tile star w2 h2 flex">
+        <h1>Making student ambition economically valuable.</h1>
+        <p>Many students want flexible earnings. Many small businesses are stuck with a three-hour job: a spreadsheet, a pitch deck, a poster. Yuvora connects the two with escrow-backed protection.</p>
+    </section>
+    <div class="tile w2 tint-a"><h3>Our mission</h3><p>Let every college student earn through clear, paid micro-projects, with no full-time commitment or past experience needed.</p></div>
+    <div class="tile w2 tint-d"><h3>Our vision</h3><p>Connect every campus to real opportunity, and let small businesses hand off work in minutes with confidence.</p></div>
+    {% for heading, tint, steps in [
+        ("How it works for students", "", ["Create a free profile with your college, skills, and ID verification.", "Find paid tasks that fit your time and apply with a short pitch.", "Wait for the business to lock 100% upfront escrow before starting deliverables.", "Complete the work and submit it — or verify the 6-digit on-site completion OTP.", "Receive " ~ stu_pct ~ "% of the task budget automatically from escrow on approval, OTP verification, or " ~ win_hrs ~ "h remote auto-release."]),
+        ("How it works for businesses", "", ["Post a task in plain language (or use our AI Brief Builder) with a fixed budget and deadline.", "Review applicants, compare skills, and accept a verified student.", "Deposit 100% of the task budget upfront into Yuvora Escrow via Razorpay Route (" ~ stu_pct ~ "% held for the student, " ~ fee_pct ~ "% commission).", "Review submitted work and click Approve & Release Escrow, or share the 6-digit on-site completion OTP.", "If work is not delivered or doesn't match the brief, freeze escrow anytime before release via Dispute Arbitration."])] %}
+        <div class="panel w2"><h2>{{ heading }}</h2><ol style="padding-left:20px;margin:0">{% for s in steps %}<li style="margin-bottom:8px">{{ s }}</li>{% endfor %}</ol></div>
+    {% endfor %}
+    <div class="panel w4">
+        <h3>Escrow-protected payments via Razorpay Route</h3>
+        <p style="margin:0">Every matched task on Yuvora is protected by 100% upfront escrow ({{ stu_pct }}% student payout, {{ fee_pct }}% platform commission). Funds stay locked until verified completion via on-site 6-digit OTP, business approval, or {{ win_hrs }}-hour ghosting-protection auto-release after remote submission — and either side can freeze escrow for Yuvora Admin dispute arbitration if anything goes wrong.</p>
+    </div>
+</div>
+{% endblock %}

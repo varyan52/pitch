@@ -1,0 +1,78 @@
+{% extends "layouts/base.html" %}
+{% block title %}Payments &amp; Escrow — Yuvora{% endblock %}
+{% block content %}
+{% set stu_pct = student_percent_str | default("83.3") %}
+{% set fee_pct = fee_percent_str | default("16.7") %}
+<section class="tile star banner">
+    <h1>Payments &amp; Escrow</h1>
+    <p>{% if current_user.role == "business" %}Deposit 100% upfront into Yuvora Escrow via Razorpay Route ({{ stu_pct }}% held for the student, {{ fee_pct }}% platform commission). Funds release only upon verified completion.{% elif current_user.role == "student" %}Track escrow protection and settlement status for your accepted tasks. You receive {{ stu_pct }}% of the task budget upon verified completion.{% else %}Verify UPI escrow deposits, monitor locked escrow holds, and review platform commissions ({{ fee_pct }}%).{% endif %}</p>
+    {% if current_user.role == "business" %}<span class="big" style="color:#ffd65a">{{ total | rupees }} funded in escrow</span>
+    {% elif current_user.role == "admin" %}<span class="big" style="color:#ffd65a">{{ total | rupees }} platform commissions</span>{% endif %}
+</section>
+{% if current_user.role == "business" %}
+<div class="panel" style="margin-bottom:16px">
+    <h2>Ready to fund escrow</h2>
+    <p class="muted">100% of the task budget locks upfront in Yuvora Escrow via Razorpay Route ({{ stu_pct }}% held for the student, {{ fee_pct }}% platform commission) and releases only after OTP verification, your approval, or 48h remote auto-release.</p>
+    {% for t in due %}
+    <div class="item">
+        <div>
+            <a href="/tasks/{{ t.id }}/view">{{ t.title }}</a>
+            <div class="muted">{{ STATUS[t.status] }} · Escrow deposit {{ t.budget_paise | rupees }} ({{ stu_pct }}% student / {{ fee_pct }}% commission)</div>
+        </div>
+        <a class="btn" href="/tasks/{{ t.id }}/pay">Fund Escrow ({{ t.budget_paise | rupees }})</a>
+    </div>
+    {% else %}<p class="muted">No escrow deposits due. A task appears here after you accept a student.</p>{% endfor %}
+</div>
+{% endif %}
+{% if current_user.role == "student" %}
+<div class="panel">
+    {% for t, unlocked, is_finalized in work %}
+    <div class="item">
+        <div><a href="/tasks/{{ t.id }}/view">{{ t.title }}</a><div class="muted">{{ t.budget_paise | rupees }} task escrow ({{ stu_pct }}% payout) · {{ STATUS[t.status] }}</div></div>
+        {% if is_finalized %}<span class="badge-escrow released">Released · Finalized</span>
+        {% elif unlocked %}<span class="badge-escrow">Held in Escrow</span>
+        {% else %}<span class="badge locked">Escrow pending</span>{% endif %}
+    </div>
+    {% else %}<p class="muted">Accepted tasks show up here once a business accepts your application.</p>{% endfor %}
+    <p class="note" style="margin-top:14px">Yuvora protects your payout with 100% upfront escrow via Razorpay Route. Once funded, {{ stu_pct }}% of the task budget stays locked until on-site 6-digit OTP verification, business approval, or 48h auto-release after remote submission. If an issue arises, either party can freeze escrow for admin arbitration.</p>
+</div>
+{% else %}
+<div class="panel">
+    <h2>Escrow &amp; payment history</h2>
+    {% for p, t in history %}
+    {% set oid = p.razorpay_order_id or "" %}
+    {% set es = p.escrow_status or "none" %}
+    <div class="item">
+        <div>
+            <a href="/tasks/{{ t.id }}/view">{{ t.title }}</a>
+            <div class="muted">{{ "UPI Escrow, UTR " ~ (p.razorpay_payment_id or "") if oid.startswith("upi_") else ("Razorpay " ~ oid if oid else "No order ID") }}{% if p.payment_type == "escrow" and p.student_payout_paise is not none %} · Student {{ p.student_payout_paise | rupees }} / Commission {{ (p.platform_fee_paise or 0) | rupees }}{% endif %}</div>
+        </div>
+        <div class="actions">
+            <span class="tag">{{ "Escrow" if p.payment_type == "escrow" else ("Legacy payment" if p.payment_type == "legacy" else "Platform fee") }}</span>
+            <strong>{{ p.amount_paise | rupees }}</strong>
+            {% if p.status == "review" %}
+                <span class="badge review">Waiting</span>
+            {% elif es == "held" %}
+                <span class="badge-escrow">Held</span>
+            {% elif es == "released" %}
+                <span class="badge-escrow released">Released</span>
+            {% elif es == "disputed" %}
+                <span class="badge-dispute">Disputed</span>
+            {% elif es == "refunded" %}
+                <span class="badge-escrow refunded">Refunded</span>
+            {% elif es == "pending_funding" %}
+                <span class="badge-escrow pending">Pending</span>
+            {% else %}
+                <span class="badge {{ p.status }}">{{ p.status }}</span>
+            {% endif %}
+            {% if current_user.role == "admin" and p.status == "review" %}
+                {% for decision, text in [("approve", "Money received"), ("reject", "Not found")] %}
+                <form method="post" action="/payments/upi/{{ p.id }}/{{ decision }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-small {{ 'btn-light' if decision == 'reject' }}" type="submit">{{ text }}</button></form>
+                {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+    {% else %}<p class="muted">No escrow payments yet.</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
