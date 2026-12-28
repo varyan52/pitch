@@ -6,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -22,6 +23,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 class GoogleIdentity(Base):
@@ -32,6 +34,7 @@ class GoogleIdentity(Base):
 
 class StudentProfile(Base):
     __tablename__ = "student_profiles"
+    __table_args__ = (Index("ix_student_profiles_verification", "verification_status"),)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     college_name: Mapped[str] = mapped_column(String(200))
     degree_or_stream: Mapped[str] = mapped_column(String(120))
@@ -53,6 +56,7 @@ class StudentProfile(Base):
 
 class BusinessProfile(Base):
     __tablename__ = "business_profiles"
+    __table_args__ = (Index("ix_business_profiles_verification", "verification_status"),)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     legal_name: Mapped[str] = mapped_column(String(200))
     display_name: Mapped[str] = mapped_column(String(120))
@@ -86,6 +90,10 @@ class AdminAuditLog(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
+    __table_args__ = (
+        Index("ix_tasks_status_created", "status", "created_at"),
+        Index("ix_tasks_lat_lng", "lat", "lng"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     business_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     title: Mapped[str] = mapped_column(String(160))
@@ -104,7 +112,10 @@ class Task(Base):
 
 class Application(Base):
     __tablename__ = "applications"
-    __table_args__ = (UniqueConstraint("task_id", "student_id", name="uq_task_student"),)
+    __table_args__ = (
+        UniqueConstraint("task_id", "student_id", name="uq_task_student"),
+        Index("ix_applications_task_status", "task_id", "status"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -126,6 +137,7 @@ class Submission(Base):
 
 class Payment(Base):
     __tablename__ = "payments"
+    __table_args__ = (Index("ix_payments_task_status_type", "task_id", "status", "payment_type"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
     payer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -141,6 +153,7 @@ class Payment(Base):
 
 class TaskOTP(Base):
     __tablename__ = "task_otps"
+    __table_args__ = (Index("ix_task_otps_task_student_active", "task_id", "student_id", "is_active"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -153,6 +166,7 @@ class TaskOTP(Base):
 
 class Notification(Base):
     __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_read", "user_id", "is_read"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     message: Mapped[str] = mapped_column(String(300))

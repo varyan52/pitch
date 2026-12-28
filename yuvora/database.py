@@ -37,7 +37,13 @@ engine_kwargs: dict = {}
 if IS_SQLITE:
     engine_kwargs["connect_args"] = {"check_same_thread": False}
 else:
-    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs.update(
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=10,
+        pool_recycle=1800,
+        pool_timeout=30,
+    )
 
 engine = create_engine(DATABASE_URL, **engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autoflush=False)
@@ -64,6 +70,9 @@ if IS_SQLITE:
 
 
 _MIGRATIONS = {
+    "users": (
+        ("token_version", "INTEGER NOT NULL DEFAULT 1", "INTEGER NOT NULL DEFAULT 1"),
+    ),
     "tasks": (
         ("match_unlocked", "BOOLEAN NOT NULL DEFAULT FALSE", "BOOLEAN NOT NULL DEFAULT 0"),
         ("unlocked_at", "TIMESTAMP NULL", "DATETIME NULL"),
@@ -96,6 +105,17 @@ _MIGRATIONS = {
     ),
 }
 
+_INDEXES = (
+    ("ix_tasks_status_created", "tasks", "status, created_at"),
+    ("ix_tasks_lat_lng", "tasks", "lat, lng"),
+    ("ix_applications_task_status", "applications", "task_id, status"),
+    ("ix_payments_task_status_type", "payments", "task_id, status, payment_type"),
+    ("ix_task_otps_task_student_active", "task_otps", "task_id, student_id, is_active"),
+    ("ix_notifications_user_read", "notifications", "user_id, is_read"),
+    ("ix_student_profiles_verification", "student_profiles", "verification_status"),
+    ("ix_business_profiles_verification", "business_profiles", "verification_status"),
+)
+
 
 def ensure_schema() -> None:
     import models  # noqa: F401 — ensure metadata is populated when called standalone
@@ -113,3 +133,6 @@ def ensure_schema() -> None:
                 if col_name not in existing_cols:
                     col_ddl = pg_ddl if is_pg else sqlite_ddl
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+        for idx_name, table_name, cols_sql in _INDEXES:
+            if table_name in existing_tables:
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS {idx_name} ON {table_name} ({cols_sql})"))

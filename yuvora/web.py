@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from models import Notification, User
-from security import CSRF_COOKIE, SECURE_COOKIES, SESSION_COOKIE, new_csrf_token, read_session_token
+from security import CSRF_COOKIE, SECURE_COOKIES, SESSION_COOKIE, new_csrf_token, read_session_payload
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -79,8 +79,14 @@ templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User | None:
-    uid = read_session_token(request.cookies.get(SESSION_COOKIE) or "")
-    return db.get(User, uid) if uid else None
+    parsed = read_session_payload(request.cookies.get(SESSION_COOKIE) or "")
+    if not parsed:
+        return None
+    uid, tv = parsed
+    user = db.get(User, uid)
+    if not user or int(getattr(user, "token_version", 1) or 1) != tv:
+        return None
+    return user
 
 
 def require_user(user: User | None = Depends(current_user)) -> User:

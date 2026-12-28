@@ -22,18 +22,21 @@ from database import get_db  # noqa: E402
 from fastapi import APIRouter, Depends, Form, HTTPException, Request  # noqa: E402
 from fastapi.responses import HTMLResponse, RedirectResponse  # noqa: E402
 from models import GoogleIdentity, User  # noqa: E402
+from ratelimit import rate_limit  # noqa: E402
 from security import (  # noqa: E402
+    IS_PRODUCTION,
     SECURE_COOKIES,
     SESSION_COOKIE,
     create_session_token,
     hash_password,
+    session_max_age,
     validate_password_strength,
     verify_password,
 )
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.exc import IntegrityError  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
-from web import check_csrf, go  # noqa: E402
+from web import check_csrf, current_user, go  # noqa: E402
 from web import page as render  # noqa: E402
 
 router = APIRouter()
@@ -62,13 +65,16 @@ def page(request: Request, name: str, status_code: int = 200, **context):
 
 def start_session(user: User) -> RedirectResponse:
     """Log the user in by setting the session cookie, then go home."""
+    max_age = session_max_age(user.role)
+    tv = int(getattr(user, "token_version", 1) or 1)
     resp = RedirectResponse(url="/dashboard", status_code=303)
     resp.set_cookie(
         SESSION_COOKIE,
-        create_session_token(user.id, user.role),
+        create_session_token(user.id, user.role, token_version=tv, max_age_seconds=max_age),
         httponly=True,
         samesite="lax",
         secure=SECURE_COOKIES,
+        max_age=max_age,
     )
     return resp
 
@@ -91,6 +97,7 @@ def signup_submit(
     csrf_token: str = Form(""),
     db: Session = Depends(get_db),
 ):
+    rate_limit(request, "signup_ip", 8, 60)
     check_csrf(request, csrf_token)
     name = name.strip()
     email = email.strip().lower()
@@ -226,10 +233,16 @@ def google_finish_submit(
 
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, db: Session = Depends(get_db)):
-    known = [("Student", "ananya@sample.yuvora.test"), ("Business", "freshbasket@sample.yuvora.test"),
-             ("Admin", "admin@yuvora.local")]
-    there = set(db.scalars(select(User.email).where(User.email.in_([e for _, e in known]))))
-    return page(request, "login.html", demos=[(r, e) for r, e in known if e in there])
+    demos: list[tuple[str, str]] = []
+    if not IS_PRODUCTION:
+        known = [
+            ("Student", "ananya@sample.yuvora.test"),
+            ("Business", "freshbasket@sample.yuvora.test"),
+            ("Admin", "admin@yuvora.local"),
+        ]
+        there = set(db.scalars(select(User.email).where(User.email.in_([e for _, e in known]))))
+        demos = [(r, e) for r, e in known if e in there]
+    return page(request, "login.html", demos=demos)
 
 
 @router.post("/login")
@@ -240,16 +253,28 @@ def login_submit(
     csrf_token: str = Form(""),
     db: Session = Depends(get_db),
 ):
+    norm_email = email.strip().lower()
+    rate_limit(request, "login_ip", 15, 60)
+    if norm_email:
+        rate_limit(request, "login_email", 8, 60, subject=norm_email)
     check_csrf(request, csrf_token)
-    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    user = db.scalar(select(User).where(User.email == norm_email))
     if not user or not verify_password(password, user.password_hash):
         return page(request, "login.html", 401, error="Invalid email or password")
     return start_session(user)
 
 
 @router.post("/logout")
-def logout(request: Request, csrf_token: str = Form("")):
+def logout(
+    request: Request,
+    csrf_token: str = Form(""),
+    db: Session = Depends(get_db),
+    user: User | None = Depends(current_user),
+):
     check_csrf(request, csrf_token)
+    if user is not None:
+        user.token_version = int(getattr(user, "token_version", 1) or 1) + 1
+        db.commit()
     resp = go("/login")
     resp.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax", secure=SECURE_COOKIES)
     return resp

@@ -19,8 +19,17 @@ from models import (
 from pages import _resolve_user_loc
 from payments import PAYABLE, finder_fee_paise
 from pydantic import ValidationError
+from ratelimit import rate_limit
 from schemas import BusinessProfileUpsert, StudentProfileUpsert
-from security import hash_password, validate_password_strength, verify_password
+from security import (
+    SECURE_COOKIES,
+    SESSION_COOKIE,
+    create_session_token,
+    hash_password,
+    session_max_age,
+    validate_password_strength,
+    verify_password,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from web import check_csrf, current_user, details, go, need_role, page, require_user
@@ -436,6 +445,7 @@ def change_password(
     user: User = Depends(require_user), db: Session = Depends(get_db),
 ):
     check_csrf(request, csrf_token)
+    rate_limit(request, "pw_change", 8, 60, subject=str(user.id))
     if not verify_password(current, user.password_hash):
         return account_page(request, db, user, 400, error="Your current password is not right.")
     if new != confirm:
@@ -444,5 +454,22 @@ def change_password(
     if strength_error:
         return account_page(request, db, user, 400, error=strength_error)
     user.password_hash = hash_password(new)
+    user.token_version = int(getattr(user, "token_version", 1) or 1) + 1
     db.commit()
-    return go("/account?saved=password")
+    max_age = session_max_age(user.role)
+    token = create_session_token(
+        user.id,
+        user.role,
+        token_version=user.token_version,
+        max_age_seconds=max_age,
+    )
+    resp = go("/account?saved=password")
+    resp.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        samesite="lax",
+        secure=SECURE_COOKIES,
+        max_age=max_age,
+    )
+    return resp

@@ -1,26 +1,27 @@
 # Yuvora
 
-Yuvora is a student micro-task marketplace concept connecting college students with businesses that need short, flexible projects. This repository includes a runnable FastAPI MVP under `yuvora/`; that implementation still uses the **Taskora** name in its UI and API title.
+Yuvora is a student micro-task marketplace connecting college students (with a Tier-2/3 Indian college focus) with local businesses that need short, flexible projects. The runnable FastAPI application lives under `yuvora/` and is configured for Render Blueprint deployment via `render.yaml`.
 
-> **Prototype status:** This is an MVP for local demos and development, not a production marketplace. The payment flow is an integration prototype, not an escrow or settlement service. The separate `sources-of-truth/` notes document product and prototype context; they are not additional runnable apps.
+> **Non-escrow model:** Yuvora does **not** hold or escrow student wages. Businesses pay Yuvora a small platform finder's fee (via Razorpay or optional UPI fallback) to unlock a matched student's direct contact and payment details, pay the student directly off-platform (student UPI QR or Cash on-site), and finalize the task using a 6-digit on-site Student OTP.
 
-## What’s included
+## Core features
 
-- Server-rendered task marketplace and login pages using FastAPI and Jinja2
-- API endpoints for users, profiles, tasks, applications, submissions, and notifications
-- Student, business, and admin roles, with profile verification workflows
-- Task assignment, submission review, and change-request flows
-- SQLAlchemy persistence with SQLite by default
-- Razorpay order creation and payment-signature verification
-- Interactive API documentation at `/docs`
+- **Non-escrow finder's-fee unlock & direct student pay:** Razorpay checkout (with idempotent order reuse and PostgreSQL row locks) + optional Yuvora UPI QR fallback unlocks accepted student contact details and renders either the student's direct UPI QR/link or an explicit Cash on-site default.
+- **On-site 6-digit Student OTP finalization:** Businesses generate a hashed, time-limited completion OTP only after match unlock; students enter the OTP on-site after being paid directly to mark the task finalized.
+- **"Near me" location-closeness matching (`geo.py`):** Permission-first GPS (never auto-prompted) and city/campus presets (campuses + cities for students, cities only for businesses), ~1.1 km (`2dp`) coordinate rounding for student privacy, radius filters, and proximity ranking prioritizing nearby On-site/Hybrid tasks above Remote tasks.
+- **Public PII-free Leaderboard (`/leaderboard`, `/api/leaderboard`):** Publicly accessible rankings for top students and businesses with `?verified=1` filtering and zero emails, phones, street addresses, or payment handles exposed.
+- **Auth & account security:** Argon2id password hashing, password strength rules (8–128 chars, uppercase, lowercase, digit), Google SSO (`/auth/google/login`), CSRF tokens on all web forms, and `User.token_version` server-side session revocation on logout and password change (12h admin / 7d student & business cookie lifetime).
+- **Live & server-side moderation (`moderation.py`):** Fast, zero-dependency English + Indian/Hinglish offensive-term and scam-bait moderation on `POST /api/moderate` and all task/application/submission/profile write endpoints.
+- **Role-based dashboards & legal safeguards:** Student, business, and admin verification workflows, required student skills/city, business legal safeguards (legal name, full address, 6-digit Indian pincode, 10-digit phone) enforced before posting tasks, and custom `"Other"` task categories.
+- **Pre-deploy security hardening:** HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, conditional `Strict-Transport-Security`, `X-Request-ID`), sliding-window rate limiting (`ratelimit.py`), production lockdown (`/docs`, `/redoc`, `/openapi.json` disabled, demo hints hidden, `POST /users` admin-gated), 8 composite/filter DB indexes, and PostgreSQL connection pool tuning.
 
 ## Tech stack
 
 - Python 3.11+
-- FastAPI, Uvicorn, Jinja2
-- SQLAlchemy
-- SQLite by default
-- Razorpay Python SDK
+- FastAPI, Uvicorn, Starlette, Jinja2
+- SQLAlchemy 2.x (SQLite locally via `yuvora/yuvora.db`, PostgreSQL via `DATABASE_URL` in production)
+- Argon2id (`pwdlib`), PyJWT, Authlib (Google SSO)
+- Razorpay Python SDK & `segno` (inline SVG UPI QR codes)
 
 ## Run locally
 
@@ -31,68 +32,94 @@ cd yuvora
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 python seed.py
+python demo_data.py
 uvicorn main:app --reload
 ```
 
-If PowerShell blocks virtual-environment activation, either allow it for the current terminal with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, or invoke Uvicorn directly as `.\.venv\Scripts\uvicorn.exe main:app --reload`.
+If PowerShell blocks virtual-environment activation, allow it for the current terminal with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, or invoke Uvicorn directly as `.\.venv\Scripts\uvicorn.exe main:app --reload`.
 
 Then open:
 
 - Marketplace: <http://127.0.0.1:8000/>
-- API docs: <http://127.0.0.1:8000/docs>
-- Health check: <http://127.0.0.1:8000/health>
+- Public leaderboard: <http://127.0.0.1:8000/leaderboard>
+- Interactive API docs (development only): <http://127.0.0.1:8000/docs>
+- Health & readiness checks: <http://127.0.0.1:8000/health> and <http://127.0.0.1:8000/readyz>
 
-The app creates its database tables on startup. `python seed.py` adds demo users and marketplace data; it skips creating duplicate sample tasks if tasks already exist.
+The app automatically creates tables, applies schema migrations, and builds indexes on startup. `python seed.py` seeds core demo accounts/tasks idempotently, and `python demo_data.py` adds additional sample users and tasks (`python demo_data.py --remove` removes them cleanly).
 
 ### Demo accounts
 
-After seeding, use the password `demo1234`:
+After running `seed.py` and `demo_data.py`, all demo accounts use password `demo1234`:
 
 | Role | Email |
 | --- | --- |
-| Business | `chai@taskora.local` |
-| Student | `aarav@taskora.local` |
-| Admin | `admin@taskora.local` |
+| Admin | `admin@yuvora.local` |
+| Student (sample) | `ananya@sample.yuvora.test` |
+| Business (sample) | `freshbasket@sample.yuvora.test` |
 
-These are local demo credentials only. Do not reuse them outside a disposable development environment.
+Core seeded accounts (`aarav@yuvora.local`, `meera@yuvora.local`, `rohan@yuvora.local`, `chai@yuvora.local`, `print@yuvora.local`) also use `demo1234`. These are local demo credentials only; demo login hints are automatically hidden when `ENV=production`.
 
 ## Configuration
 
-Set environment variables before starting the app:
+Copy `yuvora/.env.example` to `yuvora/.env` for local development (never commit `.env` or `*.db`):
 
-| Variable | Purpose | Default |
+| Variable | Purpose | Local default |
 | --- | --- | --- |
-| `DATABASE_URL` | SQLAlchemy database connection URL | `sqlite:///./taskora.db` |
-| `TASKORA_SECRET_KEY` | Signs session tokens | Development-only key |
-| `RAZORPAY_KEY_ID` | Razorpay key ID, needed to create payment orders | Unset |
-| `RAZORPAY_KEY_SECRET` | Razorpay secret, needed for payment verification | Unset |
+| `ENV` | Runtime environment (`development` or `production`) | `development` |
+| `COOKIE_SECURE` | Require HTTPS-only cookies and HSTS (`1` in prod, `0` locally) | `0` (`1` in prod) |
+| `DATABASE_URL` | SQLAlchemy DB URL (PostgreSQL in prod, SQLite fallback locally) | `sqlite:///.../yuvora/yuvora.db` |
+| `YUVORA_SECRET_KEY` | Signs JWT sessions (required, 32+ chars in production) | Development-only key |
+| `RAZORPAY_KEY_ID` | Razorpay API key ID (`rzp_test_...` for test mode) | Unset |
+| `RAZORPAY_KEY_SECRET` | Razorpay API key secret | Unset |
+| `RAZORPAY_WEBHOOK_SECRET` | Verifies Razorpay `/payments/webhook` signatures | Unset |
+| `FINDER_FEE_PERCENT` | Platform finder's fee percentage (`1`–`100`) | `10` |
+| `MIN_FINDER_FEE_PAISE` | Minimum finder's fee in paise | `100` |
+| `OTP_TTL_MINUTES` | On-site completion OTP lifetime in minutes (`1`–`1440`) | `60` |
+| `UPI_ID` / `UPI_NAME` | Optional Yuvora UPI fallback for finder's-fee QR | Unset / `Yuvora` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Enables "Continue with Google" SSO when both are set | Unset |
+| `DISABLE_RATE_LIMIT` | Set `1` to bypass in-memory rate limits during automated tests | `0` |
 
-For local development, the default SQLite database is created in the `yuvora/` directory. Set `TASKORA_SECRET_KEY` to a strong, private value and use Razorpay **test** credentials if you want to explore payments. Never commit real secrets or use the development secret in a deployed environment.
+## Deploy on Render
+
+This repository includes a Render Blueprint at [`render.yaml`](render.yaml) defining the `yuvora` Python web service and `yuvora-db` PostgreSQL database with `ENV=production`, `COOKIE_SECURE=1`, and auto-generated `YUVORA_SECRET_KEY`.
+
+1. Connect the repository in Render (**New → Blueprint**) and select `render.yaml`.
+2. Fill in the secret environment variables (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optionally `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `UPI_ID`).
+3. Configure your Razorpay webhook URL to `https://<your-render-domain>/payments/webhook` and Google OAuth redirect URI to `https://<your-render-domain>/auth/google/callback`.
+4. Before accepting live paid traffic, upgrade `yuvora` and `yuvora-db` in `render.yaml` from `plan: free` to at least `plan: starter` for always-on webhook uptime and automated database backups.
 
 ## Project layout
 
 ```text
 .
 ├── README.md
-├── sources-of-truth/       # Product and prototype reference notes
+├── enterprise_readiness_review.md
+├── render.yaml              # Render Blueprint (web service + PostgreSQL)
+├── sources-of-truth/        # Product and prototype reference notes
 └── yuvora/
-    ├── main.py              # FastAPI app, web routes, and API endpoints
-    ├── models.py            # SQLAlchemy models
-    ├── schemas.py           # Request/response validation
-    ├── database.py          # Database connection and sessions
-    ├── security.py          # Password hashing, sessions, and CSRF tokens
-    ├── seed.py              # Demo data
-    ├── requirements.txt
-    └── templates/           # Jinja2 HTML pages
+    ├── main.py              # FastAPI app, lifespan checks, security headers, error handling
+    ├── models.py            # SQLAlchemy ORM models & composite/filter indexes
+    ├── database.py          # DB engine (SQLite/PostgreSQL), pool tuning, schema migrations
+    ├── schemas.py           # Pydantic request/response validation & legal safeguards
+    ├── security.py          # Argon2id hashing, password strength, JWT sessions & CSRF tokens
+    ├── ratelimit.py         # Thread-safe sliding-window rate limiter
+    ├── auth.py              # Email/password login, signup, logout revocation, Google SSO
+    ├── web.py               # Shared template helpers, auth/CSRF deps, categories & details
+    ├── pages.py             # Server-rendered pages (home, explore, talent, task, pay, leaderboard)
+    ├── actions.py           # Task lifecycle, location update/clear, on-site OTP generate/verify
+    ├── dashboard.py         # Student, business, and admin dashboards & account settings
+    ├── payments.py          # Non-escrow Razorpay finder's fee, webhooks, UPI QR helpers
+    ├── api.py               # Admin JSON API, public /api/leaderboard, live /api/moderate
+    ├── geo.py               # Haversine math, 2dp privacy rounding, proximity ranking, presets
+    ├── moderation.py        # Zero-dependency English + Indian/Hinglish content moderation
+    ├── seed.py              # Idempotent core demo data seeder
+    ├── demo_data.py         # Extended Tier-2/3 sample dataset (--remove supported)
+    ├── requirements.txt     # Pinned Python dependencies
+    ├── .env.example         # Documented environment variable template
+    └── templates/           # Jinja2 HTML templates
 ```
-
-## Current limitations
-
-- The web UI and demo seed data use the legacy **Taskora** name.
-- The database uses `create_all` at startup; there is no migration workflow yet.
-- Set up production-grade authentication, authorization, secrets management, database migrations, monitoring, and payment-provider requirements before deploying.
-- The payment integration does not make this app a regulated escrow or funds-holding service.
 
 ## License
 

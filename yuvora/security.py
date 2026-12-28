@@ -67,22 +67,39 @@ def verify_password(plain: str, hashed: str) -> bool:
     except UnknownHashError:  # e.g. an old SHA-256 hash from early testing
         return False
 
-def create_session_token(user_id: int, role: str, days: int = 7) -> str:
+def session_max_age(role: str) -> int:
+    return 12 * 3600 if role == "admin" else 7 * 86400
+
+def create_session_token(
+    user_id: int,
+    role: str,
+    days: int = 7,
+    token_version: int = 1,
+    max_age_seconds: int | None = None,
+) -> str:
     now = datetime.now(UTC)
+    ttl = timedelta(seconds=max_age_seconds) if max_age_seconds is not None else timedelta(days=days)
     payload = {
         "sub": str(user_id),
         "role": role,
+        "tv": int(token_version),
         "iat": now,
-        "exp": now + timedelta(days=days),
+        "exp": now + ttl,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
-def read_session_token(token: str) -> int | None:
+def read_session_payload(token: str) -> tuple[int, int] | None:
+    if not token:
+        return None
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        return int(payload["sub"]), int(payload.get("tv", 1))
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         return None
+
+def read_session_token(token: str) -> int | None:
+    parsed = read_session_payload(token)
+    return parsed[0] if parsed is not None else None
 
 def new_csrf_token() -> str:
     return secrets.token_urlsafe(32)

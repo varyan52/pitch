@@ -24,6 +24,7 @@ import segno
 from database import IS_SQLITE, get_db
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from models import AdminAuditLog, Application, Payment, Task, User
+from ratelimit import rate_limit
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -221,6 +222,8 @@ def create_order(
     db: Session = Depends(get_db),
 ):
     check_csrf(request, x_csrf_token)
+    rate_limit(request, "pay_order_task", 10, 60, subject=f"{user.id}:{task_id}")
+    rate_limit(request, "pay_order_ip", 20, 60)
     stmt = select(Task).where(Task.id == task_id)
     if not IS_SQLITE:
         stmt = stmt.with_for_update()
@@ -242,6 +245,34 @@ def create_order(
         raise HTTPException(503, "Online payments are temporarily unavailable. Please try again shortly.")
     fee_pct = get_fee_percent()
     fee_paise = finder_fee_paise(task.budget_paise)
+    existing = db.scalar(
+        select(Payment)
+        .where(
+            Payment.task_id == task.id,
+            Payment.payer_id == user.id,
+            Payment.status == "created",
+            Payment.payment_type == "finder_fee",
+            Payment.amount_paise == fee_paise,
+            Payment.razorpay_order_id.is_not(None),
+        )
+        .order_by(Payment.id.desc())
+    )
+    if existing and existing.razorpay_order_id and not existing.razorpay_order_id.startswith("upi_"):
+        return {
+            "order_id": existing.razorpay_order_id,
+            "amount": existing.amount_paise,
+            "finder_fee_paise": existing.amount_paise,
+            "task_budget_paise": (
+                existing.task_budget_paise
+                if existing.task_budget_paise is not None
+                else task.budget_paise
+            ),
+            "fee_percent": existing.fee_percent if existing.fee_percent is not None else fee_pct,
+            "currency": existing.currency,
+            "key_id": key_id,
+            "name": user.name,
+            "email": user.email,
+        }
     receipt = f"fee_{task.id}_{secrets.token_hex(4)}"
     try:
         order = razorpay.Client(auth=(key_id, key_secret)).order.create(
@@ -299,7 +330,10 @@ def verify(
     need_role(user, "business")
     if razorpay_order_id.startswith("upi_"):
         raise HTTPException(400, "Invalid Razorpay order ID")
-    payment = db.scalar(select(Payment).where(Payment.razorpay_order_id == razorpay_order_id))
+    p_stmt = select(Payment).where(Payment.razorpay_order_id == razorpay_order_id)
+    if not IS_SQLITE:
+        p_stmt = p_stmt.with_for_update()
+    payment = db.scalar(p_stmt)
     if not payment or payment.payer_id != user.id:
         raise HTTPException(404, "Payment order not found")
     if payment.status not in ("created", "paid"):
@@ -359,7 +393,10 @@ async def webhook(request: Request, db: Session = Depends(get_db)):
                 and not isinstance(amount, bool)
                 and entity_status in (None, "captured")
             ):
-                payment = db.scalar(select(Payment).where(Payment.razorpay_order_id == order_id))
+                p_stmt = select(Payment).where(Payment.razorpay_order_id == order_id)
+                if not IS_SQLITE:
+                    p_stmt = p_stmt.with_for_update()
+                payment = db.scalar(p_stmt)
                 if (
                     payment
                     and payment.status in ("created", "paid")
@@ -380,6 +417,7 @@ def submit_upi(
     db: Session = Depends(get_db),
 ):
     check_csrf(request, csrf_token)
+    rate_limit(request, "upi_submit", 10, 60, subject=f"{user.id}:{task_id}")
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(404, "Task not found")

@@ -25,6 +25,7 @@ from models import (
     TaskOTP,
     User,
 )
+from ratelimit import rate_limit
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -124,6 +125,7 @@ async def update_location(
     is_json = wants_json(request)
     csrf_token = str(payload.get("csrf_token") or request.headers.get("x-csrf-token") or "")
     check_csrf(request, csrf_token)
+    rate_limit(request, "loc_update", 30, 60, subject=str(user.id))
 
     lat_val = _parse_optional_coord(payload.get("lat"), "latitude", -90.0, 90.0)
     lng_val = _parse_optional_coord(payload.get("lng"), "longitude", -180.0, 180.0)
@@ -603,6 +605,7 @@ async def generate_otp(
     is_json = wants_json(request)
     csrf_token = str(payload.get("csrf_token") or request.headers.get("x-csrf-token") or "")
     check_csrf(request, csrf_token)
+    rate_limit(request, "otp_gen", 10, 60, subject=f"{user.id}:{task_id}")
     task = own_task(db, task_id, user)
     if task.status == "finalized":
         bad("This task is already finalized.", 409)
@@ -701,6 +704,8 @@ async def verify_otp(
     is_json = wants_json(request)
     csrf_token = str(payload.get("csrf_token") or request.headers.get("x-csrf-token") or "")
     check_csrf(request, csrf_token)
+    rate_limit(request, "otp_verify", 10, 60, subject=f"{user.id}:{task_id}")
+    rate_limit(request, "otp_verify_ip", 20, 60)
     task = get_task(db, task_id)
     accepted_apps = [a for a in applications(db, task_id) if a.status == "accepted"]
     accepted_ids = {a.student_id for a in accepted_apps}

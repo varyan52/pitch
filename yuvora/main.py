@@ -1,4 +1,6 @@
 import logging
+import re
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -17,7 +19,7 @@ import payments  # noqa: E402
 from database import ensure_schema, get_db  # noqa: E402
 from fastapi import Depends, FastAPI, Request, Response  # noqa: E402
 from fastapi.exception_handlers import http_exception_handler  # noqa: E402
-from security import SECRET_KEY, SECURE_COOKIES  # noqa: E402
+from security import IS_PRODUCTION, SECRET_KEY, SECURE_COOKIES  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 from starlette.exceptions import HTTPException  # noqa: E402
@@ -46,7 +48,32 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Yuvora API", lifespan=lifespan)
+app = FastAPI(
+    title="Yuvora API",
+    lifespan=lifespan,
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
+)
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    incoming_id = (request.headers.get("x-request-id") or "").strip()
+    request_id = incoming_id if _REQUEST_ID_RE.match(incoming_id) else secrets.token_hex(8)
+    request.state.request_id = request_id
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(self), camera=(), microphone=()"
+    if SECURE_COOKIES:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
 # Short-lived signed cookie that Google sign-in uses between redirects.
 app.add_middleware(
     SessionMiddleware,
@@ -64,7 +91,11 @@ for module in (auth, pages, actions, dashboard, payments, api):
 async def friendly_errors(request: Request, exc: HTTPException):
     """People in a browser get a readable page; scripts and the API get JSON."""
     if "text/html" in request.headers.get("accept", ""):
-        return page(request, "error.html", exc.status_code, code=exc.status_code, message=exc.detail)
+        resp = page(request, "error.html", exc.status_code, code=exc.status_code, message=exc.detail)
+        if exc.headers:
+            for key, value in exc.headers.items():
+                resp.headers[key] = value
+        return resp
     return await http_exception_handler(request, exc)
 
 

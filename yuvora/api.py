@@ -13,6 +13,7 @@ from models import (
 )
 from pages import build_leaderboard_data
 from payments import finder_fee_paise
+from ratelimit import rate_limit
 from schemas import (
     ApplicationCreate, ApplicationPatch, BusinessProfileUpsert, StudentProfileUpsert,
     SubmissionCreate, SubmissionPatch, TaskCreate, TaskPatch, UserCreate, UserOut,
@@ -65,7 +66,7 @@ def _require_task_participant(db: Session, task_id: int, user: User) -> tuple[Ta
 
 # --- Users & Profiles ---
 #region Users, profiles, and verification
-@router.post("/users", response_model=UserOut, status_code=201)
+@router.post("/users", response_model=UserOut, status_code=201, dependencies=ADMIN)
 def create_user(payload: UserCreate, db: Session = Depends(get_db)):
     if payload.role == "admin":
         raise HTTPException(status_code=403, detail="Admin accounts cannot be self-registered")
@@ -453,7 +454,8 @@ def get_otp_status(
 # --- Leaderboard ---
 #region Leaderboard API
 @router.get("/api/leaderboard")
-def api_leaderboard(verified: int = 0, db: Session = Depends(get_db)):
+def api_leaderboard(request: Request, verified: int = 0, db: Session = Depends(get_db)):
+    rate_limit(request, "api_leaderboard", 60, 60)
     return build_leaderboard_data(db, verified_only=bool(verified))
 
 #endregion
@@ -467,6 +469,7 @@ async def api_moderate(
     user: User = Depends(require_user),
 ):
     check_csrf(request, x_csrf_token)
+    rate_limit(request, "moderate", 60, 60, subject=str(user.id))
     raw = await request.body()
     if not raw or not raw.strip():
         return {"ok": True, "message": None}
